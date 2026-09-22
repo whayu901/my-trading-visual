@@ -456,6 +456,35 @@ alertcondition(brekout_res, title="⬆️ Resistance Break", message="🚨 [{{ti
 
 alertcondition(brekout_sup, title="⬇️ Support Break", message="🚨 [{{ticker}}] {{interval}} | SUPPORT BROKEN\n📉 Price: {{close}}\n⏰ Time: {{time}}\n⏳ WAIT for pullback & retest\n🎯 Potential SBR setup coming")
 
+// --- KONFLUENSI CROSS (khusus M5) — diminta user 22 Sep 2026 ------------------
+// Sinyal BUY  = harga cross ke ATAS MA200  DAN MA cepat (13) cross ke atas MA lambat (21).
+// Sinyal SELL = harga cross ke BAWAH MA200 DAN MA cepat cross ke bawah MA lambat.
+// Dua persilangan JARANG terjadi di bar yang sama, jadi dipakai jendela `xWin`:
+// alert menyala saat salah satu cross terjadi DAN cross satunya sudah terjadi dalam
+// xWin bar terakhir, searah. Hanya berlaku di chart M5 (dikunci timeframe.period).
+//
+// ⚠️ CATATAN JUJUR: ini sinyal cross MEKANIS. Backtest 31 Agu & 7 Sep 2026 di data
+// XAU M5 sendiri TIDAK menemukan edge terukur pada kombinasi cross semacam ini
+// (biaya spread > edge kotornya). Dipasang atas permintaan eksplisit user untuk
+// dibacktest sendiri. Perlakukan sebagai PEMICU WAKTU, bukan alasan entry — tetap
+// konfirmasi dengan struktur S/R + bias M15. Tidak menyentuh sinyal ◆ sama sekali.
+string grpXal = "🔔 Alert Konfluensi Cross (M5)"
+int  xWin = input.int(3, "Jendela konfluensi (bar)", minval = 1, maxval = 20, group = grpXal,
+      tooltip = "Selisih maksimal (dalam bar) antara 'harga cross MA200' dan 'MA cepat cross MA lambat' agar dihitung satu sinyal. Dua cross jarang pas di bar yang sama.\n\n1 = paling ketat (nyaris harus sebar). 3 = default. Besar = lebih longgar, lebih sering nyala.\n\nMA cepat/lambat & tipe MA mengikuti grup '📈 Moving Average' (default EMA 13 & 21). MA200 mengikuti grup '🧭 MA200 Bias Filter'.")
+bool xIsM5 = timeframe.period == "5"
+
+bool xBuyMA200  = ta.crossover(close, ema200)
+bool xSellMA200 = ta.crossunder(close, ema200)
+bool xBuyMAx    = ta.crossover(maFast, maSlow)
+bool xSellMAx   = ta.crossunder(maFast, maSlow)
+
+// barssince() = na bila event belum pernah terjadi → (na <= xWin) falsy → aman.
+bool xBuy  = xIsM5 and ((xBuyMA200  and ta.barssince(xBuyMAx)  <= xWin) or (xBuyMAx  and ta.barssince(xBuyMA200)  <= xWin))
+bool xSell = xIsM5 and ((xSellMA200 and ta.barssince(xSellMAx) <= xWin) or (xSellMAx and ta.barssince(xSellMA200) <= xWin))
+
+alertcondition(xBuy,  title="🟢 KONFLUENSI CROSS - BUY (M5)",  message="🟢 [{{ticker}}] M5 | BUY KONFLUENSI\n💹 Harga cross ke ATAS MA200 + MA cepat cross ke atas MA lambat\n📈 Price: {{close}}\n⏰ {{time}}\n⚠️ Sinyal cross mekanis — konfirmasi dgn struktur S/R & bias M15")
+alertcondition(xSell, title="🔴 KONFLUENSI CROSS - SELL (M5)", message="🔴 [{{ticker}}] M5 | SELL KONFLUENSI\n📉 Harga cross ke BAWAH MA200 + MA cepat cross ke bawah MA lambat\n📉 Price: {{close}}\n⏰ {{time}}\n⚠️ Sinyal cross mekanis — konfirmasi dgn struktur S/R & bias M15")
+
 // ◆
 // ---------------------------------------------------------------------------------------------------------------------}
 
