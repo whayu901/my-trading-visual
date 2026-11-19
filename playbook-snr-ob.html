@@ -1,0 +1,595 @@
+<title>Playbook SR Fast + OB</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: satu kolom baca (maks 1080px) — header, kamus visual, alur M15→M5→M1, grid skenario BUY|SELL berpasangan + filter, kasus nyata, aturan. Warna ilustrasi = warna asli indikator. */
+:root{
+  --bg:#eef1f4; --surface:#ffffff; --surface-2:#f5f7f9; --fg:#121821; --fg-2:#576374; --line:#d8dee6; --grid:#e9edf1;
+  --buy:#16862b; --buy-fill:rgba(22,134,43,.15); --sell:#d32b25; --sell-fill:rgba(211,43,37,.14);
+  --flip:#df7a00; --flip-fill:rgba(223,122,0,.13); --on-flip:#ffffff;
+  --ema:#0595a9; --svp:#a23bc6; --liq-low:#0c8984; --liq-high:#c4433c;
+  --accent:#2a4b8d; --accent-soft:rgba(42,75,141,.10); --muted-fill:rgba(87,99,116,.10);
+  --c-up:#1d9a6c; --c-dn:#e04747;
+  --f-display:"Space Grotesk","Segoe UI",system-ui,sans-serif;
+  --f-body:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0c1117; --surface:#131a23; --surface-2:#17202b; --fg:#e4e9f0; --fg-2:#94a1b3; --line:#253141; --grid:#1b2430;
+  --buy:#41c25b; --buy-fill:rgba(65,194,91,.16); --sell:#ff5d54; --sell-fill:rgba(255,93,84,.15);
+  --flip:#ffa23d; --flip-fill:rgba(255,162,61,.14); --on-flip:#1a1206;
+  --ema:#2fc8dd; --svp:#d081f0; --liq-low:#36c3b9; --liq-high:#ff7068;
+  --accent:#9eb7ff; --accent-soft:rgba(158,183,255,.12); --muted-fill:rgba(148,161,179,.12);
+  --c-up:#2fbf86; --c-dn:#ff6262; color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0c1117; --surface:#131a23; --surface-2:#17202b; --fg:#e4e9f0; --fg-2:#94a1b3; --line:#253141; --grid:#1b2430;
+  --buy:#41c25b; --buy-fill:rgba(65,194,91,.16); --sell:#ff5d54; --sell-fill:rgba(255,93,84,.15);
+  --flip:#ffa23d; --flip-fill:rgba(255,162,61,.14); --on-flip:#1a1206;
+  --ema:#2fc8dd; --svp:#d081f0; --liq-low:#36c3b9; --liq-high:#ff7068;
+  --accent:#9eb7ff; --accent-soft:rgba(158,183,255,.12); --muted-fill:rgba(148,161,179,.12);
+  --c-up:#2fbf86; --c-dn:#ff6262; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 56px}
+.wrap{max-width:1080px;margin:0 auto;display:grid;gap:48px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.08;font-weight:700}
+h2{font-size:24px;font-weight:600}
+h3{font-size:18px;font-weight:600;line-height:1.25}
+p{margin:0}
+.eyebrow{font-family:var(--f-mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-2)}
+.lede{max-width:66ch;color:var(--fg-2);font-size:16.5px}
+header.top{display:grid;gap:14px}
+.sec{display:grid;gap:18px}
+.sec-h{display:grid;gap:6px}
+.sec-h p{color:var(--fg-2);max-width:68ch}
+.mono{font-family:var(--f-mono)}
+
+/* kamus visual */
+.legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.lg{display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.lg svg{width:44px;height:26px;display:block}
+.lg b{display:block;font-size:14px;font-weight:600}
+.lg span{display:block;font-size:13px;color:var(--fg-2);line-height:1.4}
+
+/* alur */
+.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.step{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;display:grid;gap:8px;align-content:start}
+.step .tf{font-family:var(--f-mono);font-size:13px;font-weight:600;color:var(--accent)}
+.step ul{margin:0;padding-left:18px;display:grid;gap:4px;font-size:14px}
+.note{font-size:14px;color:var(--fg-2);border-left:3px solid var(--flip);padding:4px 0 4px 12px;max-width:72ch}
+
+/* nilai setup */
+.grades{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.gr{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px;display:grid;gap:6px;align-content:start;font-size:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-family:var(--f-mono);font-size:12px;font-weight:600;letter-spacing:.04em;padding:3px 8px;border-radius:4px;width:max-content}
+.chip.g-ap{background:var(--accent);color:var(--surface)}
+.chip.g-a{background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent)}
+.chip.g-b{background:var(--surface-2);color:var(--fg-2);border:1px solid var(--line)}
+.chip.g-skip{background:var(--muted-fill);color:var(--fg-2);border:1px dashed var(--fg-2)}
+.chip.s-buy{background:var(--buy);color:var(--surface)}
+.chip.s-sell{background:var(--sell);color:var(--surface)}
+.chip.s-skip{background:var(--fg-2);color:var(--surface)}
+
+/* filter */
+.filters{display:flex;flex-wrap:wrap;gap:8px}
+.filters button{font:600 13px var(--f-mono);letter-spacing:.04em;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer}
+.filters button[aria-pressed="true"]{background:var(--fg);color:var(--surface);border-color:var(--fg)}
+.filters button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* kartu skenario */
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;display:grid;gap:12px;align-content:start;min-width:0}
+.card[data-side="buy"]{border-top:3px solid var(--buy)}
+.card[data-side="sell"]{border-top:3px solid var(--sell)}
+.card[data-side="skip"]{border-top:3px dashed var(--fg-2)}
+.card-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.card-h .code{margin-left:auto;font-family:var(--f-mono);font-size:12px;color:var(--fg-2)}
+.fig{margin:0;background:var(--surface-2);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.when{font-size:14.5px}
+.card h4{margin:0;font:600 12px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--fg-2)}
+.checks{margin:0;padding:0;list-style:none;display:grid;gap:5px;font-size:14px}
+.checks li{display:grid;grid-template-columns:18px 1fr;gap:6px}
+.checks li::before{content:"☐";color:var(--fg-2);font-size:13px;line-height:1.6}
+.card[data-side="skip"] .checks li::before{content:"✕";color:var(--sell)}
+.exec{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;font-size:14px;background:var(--surface-2);border-radius:6px;padding:10px 12px}
+.exec dt{font:600 12px var(--f-mono);color:var(--fg-2);padding-top:2px}
+.exec dd{margin:0}
+.exec dt.sl{color:var(--sell)} .exec dt.tp{color:var(--buy)}
+.alertline{font-size:13.5px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.alertline span{font:600 11px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--fg-2)}
+.alertline code{font-family:var(--f-mono);font-size:12.5px;background:var(--surface-2);border:1px solid var(--line);padding:2px 6px;border-radius:4px}
+.warn{font-size:13.5px;color:var(--fg);background:var(--flip-fill);border-radius:6px;padding:8px 10px}
+.do{font-size:14px;background:var(--accent-soft);border-radius:6px;padding:10px 12px}
+
+/* kasus nyata */
+.case{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;display:grid;gap:16px}
+.case-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
+.case ol{margin:0;padding-left:20px;display:grid;gap:8px;font-size:14.5px}
+.cap{font-size:12.5px;color:var(--fg-2)}
+.scroll{overflow-x:auto}
+
+/* aturan */
+.rules{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;display:grid;gap:10px;align-content:start}
+.box ul{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14.5px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:600 11.5px var(--f-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--fg-2)}
+td:first-child{font-family:var(--f-mono);font-size:12.5px;white-space:nowrap}
+.foot{font-size:13.5px;color:var(--fg-2);max-width:78ch;border-top:1px solid var(--line);padding-top:16px}
+
+/* SVG chart */
+.chart{width:100%;height:auto;display:block}
+.chart .gl{stroke:var(--grid);stroke-width:1}
+.chart .ax{font:9px var(--f-mono);fill:var(--fg-2)}
+.chart .z{stroke-width:1}
+.z-sup{fill:var(--buy-fill);stroke:var(--buy)}
+.z-res{fill:var(--sell-fill);stroke:var(--sell)}
+.z-flip{fill:var(--flip-fill);stroke:var(--flip);stroke-dasharray:4 3}
+.z-obBull{fill:var(--buy-fill);stroke:var(--buy);stroke-opacity:.35}
+.z-obBear{fill:var(--sell-fill);stroke:var(--sell);stroke-opacity:.35}
+.z-dead{fill:var(--muted-fill);stroke:var(--fg-2);stroke-dasharray:3 3}
+.z-wait{fill:var(--accent-soft);stroke:var(--accent);stroke-dasharray:3 3;stroke-width:1.4}
+.ob-mid{stroke:var(--fg-2);stroke-opacity:.7;stroke-width:1}
+.lv{stroke-width:1.2;fill:none}
+.l-svp{stroke:var(--svp);stroke-dasharray:5 3}
+.l-poc{stroke:var(--svp);stroke-width:1.8}
+.l-liqLow{stroke:var(--liq-low)}
+.l-liqHigh{stroke:var(--liq-high)}
+.lv.dash{stroke-dasharray:4 3}
+.ema{stroke:var(--ema);stroke-width:2.8;fill:none;stroke-linecap:round}
+.cu line{stroke:var(--c-up);stroke-width:1} .cu rect{fill:var(--c-up)}
+.cd line{stroke:var(--c-dn);stroke-width:1} .cd rect{fill:var(--c-dn)}
+.mk-buy{fill:var(--buy)} .mk-sell{fill:var(--sell)}
+.mk-filtered{fill:none;stroke:var(--fg-2);stroke-width:1.2;stroke-dasharray:2 1.5}
+.mk-x{stroke:var(--sell);stroke-width:2.2;stroke-linecap:round}
+.pill{fill:var(--flip)} .pt{font:600 8px var(--f-mono);fill:var(--on-flip)}
+.pill-now{fill:var(--accent)} .pt-now{font:600 9px var(--f-mono);fill:var(--surface)}
+.tp-a{fill:var(--buy);fill-opacity:.09} .sl-a{fill:var(--sell);fill-opacity:.10}
+.tp-l{stroke:var(--buy);stroke-dasharray:3 2;stroke-width:1}
+.sl-l{stroke:var(--sell);stroke-dasharray:3 2;stroke-width:1}
+.en-l{stroke:var(--fg);stroke-width:1}
+.pj{stroke:var(--accent);stroke-width:1.6;fill:none;stroke-dasharray:4 3}
+.pj.alt{stroke:var(--fg-2)}
+.ah{fill:var(--accent)} .ah-m{fill:var(--fg-2)}
+.tx{font:8.5px var(--f-mono);fill:var(--fg-2);paint-order:stroke;stroke:var(--surface-2);stroke-width:3px;stroke-linejoin:round}
+.tx.buy{fill:var(--buy)} .tx.sell{fill:var(--sell)} .tx.flip{fill:var(--flip)} .tx.svp{fill:var(--svp)}
+.tx.ema{fill:var(--ema)} .tx.liqLow{fill:var(--liq-low)} .tx.liqHigh{fill:var(--liq-high)} .tx.acc{fill:var(--accent);font-weight:600}
+.tx.b{font-weight:600}
+.big .tx{font-size:10px} .big .pt{font-size:9.5px}
+
+@media (max-width:820px){
+  .cards,.rules,.case-grid{grid-template-columns:minmax(0,1fr)}
+  .flow{grid-template-columns:minmax(0,1fr)}
+  .grades{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:420px){ .grades{grid-template-columns:minmax(0,1fr)} }
+@media (prefers-reduced-motion:no-preference){ .card{transition:opacity .15s} }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="eyebrow">SR Fast 7,2,1 · Order Block · Liquidity · SVP — XAU, USDJPY, EURUSD, GBPUSD</div>
+    <h1>Playbook SR Fast + Order Block</h1>
+    <p class="lede">Semua skenario BUY, SELL dan kapan harus diam, digambar dengan warna yang sama seperti di chart TradingView kamu. Tiap skenario punya syarat, tempat SL dan TP, serta alert yang menyala.</p>
+  </header>
+
+  <section class="sec" aria-labelledby="h-legend">
+    <div class="sec-h">
+      <h2 id="h-legend">Kamus visual</h2>
+      <p>Apa arti setiap gambar di chart. Delapan elemen pertama dari indikator SR Fast, yang terakhir dari indikator SVP.</p>
+    </div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section class="sec" aria-labelledby="h-flow">
+    <div class="sec-h">
+      <h2 id="h-flow">Alur sebelum entry</h2>
+      <p>Urutannya selalu dari timeframe besar ke kecil. Skenario di bawah dipakai di langkah M5 dan M1.</p>
+    </div>
+    <div class="flow">
+      <div class="step"><div class="tf">M15 · BIAS</div><h3>Tentukan arah</h3>
+        <ul><li>Harga di atas EMA200 → hanya cari BUY. Di bawah → hanya SELL.</li><li>Tandai OB dan box S/R besar yang searah bias.</li><li>Tabel kanan atas: ▲ BULLISH / ▼ BEARISH.</li></ul></div>
+      <div class="step"><div class="tf">M5 · TREND</div><h3>Tandai zona, tunggu harga datang</h3>
+        <ul><li>Cari zona: box S/R, OB, SBR/RBS, POC/VAH/VAL.</li><li>Hitung confluence untuk menentukan nilai setup.</li><li>Jangan entry di tengah, jauh dari zona.</li></ul></div>
+      <div class="step"><div class="tf">M1 · EKSEKUSI</div><h3>Masuk dengan presisi</h3>
+        <ul><li>Tunggu ◆ atau candle rejection di dalam zona.</li><li>SL di luar zona + buffer.</li><li>RR minimal 1:2. Kalau tidak dapat, skip.</li></ul></div>
+    </div>
+    <p class="note">Indikator hanya menghitung zona di timeframe yang sedang dibuka. OB dan box dari M15 tidak muncul di chart M1, jadi tandai dulu dengan rectangle manual sebelum turun timeframe.</p>
+  </section>
+
+  <section class="sec" aria-labelledby="h-grade">
+    <div class="sec-h">
+      <h2 id="h-grade">Nilai setup</h2>
+      <p>Dua syarat wajib: searah bias M15 dan ◆ muncul di level S/R. Nilainya naik setiap ada confluence tambahan.</p>
+    </div>
+    <div class="grades">
+      <div class="gr"><span class="chip g-b">B</span><b>Syarat wajib saja</b><span>Bias + ◆ di box S/R atau zona SBR/RBS. Boleh, tapi lot kecil.</span></div>
+      <div class="gr"><span class="chip g-a">A</span><b>+1 confluence</b><span>Ditambah salah satu: Order Block, POC/VAH/VAL, atau sweep liquidity.</span></div>
+      <div class="gr"><span class="chip g-ap">A+</span><b>+2 atau lebih</b><span>Misalnya ◆ di dalam OB yang menumpuk dengan support dan VAL.</span></div>
+      <div class="gr"><span class="chip g-skip">SKIP</span><b>Ada larangan</b><span>Melawan bias, jauh dari zona, retest ke-3, OB sudah ditembus, atau dekat berita besar.</span></div>
+    </div>
+  </section>
+
+  <section class="sec" aria-labelledby="h-sc">
+    <div class="sec-h">
+      <h2 id="h-sc">Skenario</h2>
+      <p>BUY di kiri, SELL di kanan. SELL adalah cermin BUY: semua aturannya sama, arahnya dibalik. Kotak hijau dan merah transparan di kanan gambar adalah area TP dan SL.</p>
+    </div>
+    <div class="filters" role="group" aria-label="Filter skenario">
+      <button type="button" id="f-all" data-f="all" aria-pressed="true">Semua</button>
+      <button type="button" id="f-buy" data-f="buy" aria-pressed="false">BUY</button>
+      <button type="button" id="f-sell" data-f="sell" aria-pressed="false">SELL</button>
+      <button type="button" id="f-skip" data-f="skip" aria-pressed="false">Jangan entry</button>
+    </div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section class="sec" aria-labelledby="h-case">
+    <div class="sec-h">
+      <h2 id="h-case">Kasus nyata: XAU M5, 19 Nov 2026</h2>
+      <p>Chart dari screenshot kamu, dibaca dengan playbook ini.</p>
+    </div>
+    <div class="case">
+      <div class="case-grid">
+        <div class="scroll"><div id="case-chart" class="big"></div></div>
+        <ol>
+          <li><b>Bias bearish.</b> Harga di bawah EMA200, tabel menulis ▼ BEARISH. Hanya cari SELL.</li>
+          <li><b>06:20–08:40:</b> ◆ merah berkali-kali di 3745–3760. Di sana ada resistance <span class="mono">Vol -4626</span>, POC ~3751 dan EMA200. Nilai A+.</li>
+          <li><b>09:30:</b> support 3740 jebol, muncul <b>SBR ⚠</b>. Harga turun ke 3693, sekitar 7× ATR (6.9).</li>
+          <li><b>Sekarang 3706:</b> jauh dari semua zona. Skenario <b>K1</b>: jangan kejar.</li>
+          <li><b>Rencana A:</b> harga pullback ke 3735–3745 (SBR + VAL + pVAL). Tunggu ◆ merah di M1, SELL dengan SL di atas zona oranye, TP 3693 lalu OB hijau berikutnya di bawah.</li>
+          <li><b>Rencana B:</b> harga terus turun tanpa pullback. Tidak ada trade.</li>
+          <li><b>Catat untuk nanti:</b> Bearish OB 3795–3800 tepat di pVAH 3800. Kalau harga naik jauh ke sana, itu area SELL kelas A+.</li>
+        </ol>
+      </div>
+      <p class="cap">Digambar ulang dan disederhanakan dari screenshot (sebagian candle digabung), bukan data bar asli. Level harganya sesuai chart.</p>
+    </div>
+  </section>
+
+  <section class="sec" aria-labelledby="h-rules">
+    <div class="sec-h"><h2 id="h-rules">Aturan SL, TP, dan alert</h2></div>
+    <div class="rules">
+      <div class="box">
+        <h3>Manajemen posisi</h3>
+        <ul>
+          <li><b>SL</b> selalu di luar zona (box, OB, atau ujung ekor sweep) + buffer. Untuk XAU zona sudah dilebarkan 20%, buffer juga lebih lebar.</li>
+          <li><b>TP</b> di level berikutnya. VAH/VAL bagus untuk target, POC jadi magnet harga.</li>
+          <li><b>RR minimal 1:2.</b> Kalau level berikutnya terlalu dekat, skip.</li>
+          <li><b>Retest pertama</b> paling kuat. Lewat 1 jam setelah ◆ M15, levelnya biasanya sudah capek.</li>
+          <li><b>Berita besar</b> (NFP, FOMC, CPI): jangan entry 15 menit sebelum dan sesudah. Data AS rilis 20:30 WIB (Nov–Mar) atau 19:30 WIB (Mar–Nov).</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3>Alert dan artinya</h3>
+        <div class="scroll"><table>
+          <thead><tr><th>Alert</th><th>Yang dilakukan</th></tr></thead>
+          <tbody>
+            <tr><td>🟢🧱 / 🔴🧱 KONFLUENSI</td><td>◆ di dalam OB. Buka chart, cek bias dan RR. Kandidat A / A+.</td></tr>
+            <tr><td>🟢 RBS / 🔴 SBR RETEST</td><td>Retest zona yang berbalik fungsi. Cek bias, lalu eksekusi di M1.</td></tr>
+            <tr><td>🟢 Support / 🔴 Resistance Touch</td><td>Sentuhan pertama. Tunggu candle rejection.</td></tr>
+            <tr><td>⬆️ / ⬇️ Break</td><td>Level jebol. Jangan kejar, siapkan skenario retest.</td></tr>
+            <tr><td>🧱 OB Formed</td><td>Ada zona OB baru. Tandai di timeframe kecil.</td></tr>
+            <tr><td>🧱 OB Mitigated</td><td>OB ditembus. Hapus dari rencana.</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </div>
+  </section>
+
+  <p class="foot">Nilai B, A dan A+ menghitung jumlah confluence, bukan win rate yang terukur. Order Block dan alert konfluensi ◆ + OB belum dibacktest. Backtest Juli 2026 menunjukkan sinyal ◆ M5 yang dipakai mentah tanpa konteks tidak lebih baik dari entry acak. Pakai indikator untuk menentukan lokasi; keputusan entry tetap kamu yang ambil.</p>
+</div>
+
+<script>
+(function(){
+"use strict";
+var SW={sup:"res",res:"sup",obBull:"obBear",obBear:"obBull",liqLow:"liqHigh",liqHigh:"liqLow",buy:"sell",sell:"buy"};
+
+function candles(start, closes, ov, wk){
+  ov=ov||{}; wk=wk||1; var o=start;
+  return closes.map(function(c,i){
+    var w=(0.7+((i*37)%7)/7*1.3)*wk;
+    var h=Math.max(o,c)+w, l=Math.min(o,c)-w, v=ov[i];
+    if(v){ if(v.h!=null) h=v.h; if(v.l!=null) l=v.l; }
+    var k=[o,h,l,c]; o=c; return k;
+  });
+}
+
+function sideKit(side){
+  var s=side==="sell";
+  return {
+    P:function(v){return s?100-v:v;},
+    T:function(t){return s?(SW[t]||t):t;},
+    S:function(b,x){return s?x:b;},
+    C:function(arr){return s?arr.map(function(k){return [100-k[0],100-k[2],100-k[1],100-k[3]];}):arr;}
+  };
+}
+
+var uid=0;
+function render(s){
+  var W=s.W||360, H=s.H||200, min=s.min!=null?s.min:0, max=s.max!=null?s.max:100;
+  var n=s.c.length, extra=s.extra!=null?s.extra:3;
+  var L=4, R=s.axis?48:4, T=8, B=8;
+  var step=(W-L-R)/(n+extra), xr=W-R;
+  function X(i){return L+(i+0.5)*step;}
+  function Y(v){return T+(max-v)/(max-min)*(H-T-B);}
+  function f(v){return Math.round(v*10)/10;}
+  var id="c"+(++uid), o=[];
+  o.push('<defs><marker id="'+id+'a" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path class="ah" d="M0,0 L6,3 L0,6 z"/></marker>'+
+         '<marker id="'+id+'m" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path class="ah-m" d="M0,0 L6,3 L0,6 z"/></marker></defs>');
+  if(s.axis){ s.axis.forEach(function(t){ var y=f(Y(t));
+    o.push('<line class="gl" x1="'+L+'" x2="'+xr+'" y1="'+y+'" y2="'+y+'"/><text class="ax" x="'+(xr+5)+'" y="'+f(Y(t)+3)+'">'+t+'</text>'); }); }
+  (s.z||[]).forEach(function(z){
+    var top=Math.max(z.a,z.b), bot=Math.min(z.a,z.b);
+    var x1=z.from==null?L:X(z.from)-step/2, x2=z.to==null?xr:X(z.to)+step/2;
+    o.push('<rect class="z z-'+z.type+'" x="'+f(x1)+'" y="'+f(Y(top))+'" width="'+f(x2-x1)+'" height="'+f(Y(bot)-Y(top))+'"/>');
+    if(z.type==="obBull"||z.type==="obBear"){ var m=f(Y((top+bot)/2)); o.push('<line class="ob-mid" x1="'+f(x1)+'" x2="'+f(x2)+'" y1="'+m+'" y2="'+m+'"/>'); }
+  });
+  (s.l||[]).forEach(function(l){
+    var x1=l.from==null?L:X(l.from), x2=l.to==null?xr:X(l.to), y=f(Y(l.v));
+    o.push('<line class="lv l-'+l.type+(l.dash?' dash':'')+'" x1="'+f(x1)+'" x2="'+f(x2)+'" y1="'+y+'" y2="'+y+'"/>');
+  });
+  if(s.ema){ o.push('<polyline class="ema" points="'+s.ema.map(function(p){return f(X(p[0]))+','+f(Y(p[1]));}).join(' ')+'"/>'); }
+  if(s.tr){ var tr=s.tr, x1=X(tr.i)+step*0.35, w=xr-x1, ye=Y(tr.e), yt=Y(tr.tp), ys=Y(tr.sl);
+    o.push('<rect class="tp-a" x="'+f(x1)+'" y="'+f(Math.min(ye,yt))+'" width="'+f(w)+'" height="'+f(Math.abs(ye-yt))+'"/>');
+    o.push('<rect class="sl-a" x="'+f(x1)+'" y="'+f(Math.min(ye,ys))+'" width="'+f(w)+'" height="'+f(Math.abs(ye-ys))+'"/>');
+    o.push('<line class="tp-l" x1="'+f(x1)+'" x2="'+xr+'" y1="'+f(yt)+'" y2="'+f(yt)+'"/><line class="sl-l" x1="'+f(x1)+'" x2="'+xr+'" y1="'+f(ys)+'" y2="'+f(ys)+'"/><line class="en-l" x1="'+f(x1)+'" x2="'+xr+'" y1="'+f(ye)+'" y2="'+f(ye)+'"/>');
+    var up=tr.tp>tr.e;
+    o.push('<text class="tx buy b" text-anchor="end" x="'+(xr-3)+'" y="'+f(yt+(up?10:-4))+'">TP</text>');
+    o.push('<text class="tx sell b" text-anchor="end" x="'+(xr-3)+'" y="'+f(ys+(up?-4:10))+'">SL</text>');
+  }
+  s.c.forEach(function(k,i){
+    var op=k[0],h=k[1],l=k[2],c=k[3], up=c>=op, x=f(X(i)), bw=step*0.58;
+    var yT=Y(Math.max(op,c)), yB=Y(Math.min(op,c));
+    o.push('<g class="'+(up?'cu':'cd')+'"><line x1="'+x+'" x2="'+x+'" y1="'+f(Y(h))+'" y2="'+f(Y(l))+'"/><rect x="'+f(X(i)-bw/2)+'" y="'+f(yT)+'" width="'+f(bw)+'" height="'+f(Math.max(1,yB-yT))+'"/></g>');
+  });
+  (s.p||[]).forEach(function(p){
+    o.push('<polyline class="pj'+(p.alt?' alt':'')+'" marker-end="url(#'+id+(p.alt?'m':'a')+')" points="'+p.pts.map(function(q){return f(X(q[0]))+','+f(Y(q[1]));}).join(' ')+'"/>');
+  });
+  (s.m||[]).forEach(function(m){
+    var k=s.c[m.i], x=X(m.i), r=4.3, y;
+    if(m.t==="buy"||m.t==="filtered") y=Y(k[2])+8; else y=Y(k[1])-8;
+    if(m.t==="x"){ o.push('<path class="mk-x" d="M'+f(x-4)+','+f(y-4)+' L'+f(x+4)+','+f(y+4)+' M'+f(x+4)+','+f(y-4)+' L'+f(x-4)+','+f(y+4)+'"/>'); }
+    else { o.push('<polygon class="mk-'+m.t+'" points="'+f(x)+','+f(y-r)+' '+f(x+r)+','+f(y)+' '+f(x)+','+f(y+r)+' '+f(x-r)+','+f(y)+'"/>'); }
+  });
+  (s.pill||[]).forEach(function(p){
+    var x=X(p.i), y=Y(p.v), w=p.text.length*5.2+10;
+    o.push('<rect class="pill" x="'+f(x-w/2)+'" y="'+f(y-6.5)+'" width="'+f(w)+'" height="13" rx="2"/><text class="pt" text-anchor="middle" x="'+f(x)+'" y="'+f(y+3)+'">'+p.text+'</text>');
+  });
+  if(s.now!=null){ var yn=Y(s.now);
+    o.push('<rect class="pill-now" x="'+(xr+1)+'" y="'+f(yn-7)+'" width="'+(R-2)+'" height="14" rx="2"/><text class="pt-now" x="'+(xr+4)+'" y="'+f(yn+3.2)+'">'+s.now+'</text>'); }
+  (s.t||[]).forEach(function(t){
+    o.push('<text class="tx '+(t.cls||'')+'" text-anchor="'+(t.a||'start')+'" x="'+f(X(t.i)+(t.dx||0))+'" y="'+f(Y(t.v))+'">'+t.text+'</text>');
+  });
+  return '<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+(s.aria||'Ilustrasi skenario')+'">'+o.join('')+'</svg>';
+}
+
+/* ---------- builder skenario (angka 0–100, SELL = cermin BUY) ---------- */
+function touch(side){
+  var k=sideKit(side), P=k.P, T=k.T, S=k.S;
+  return { aria:S("Harga turun ke support, berlian hijau, lalu naik ke TP","Harga naik ke resistance, berlian merah, lalu turun ke TP"),
+    c:k.C(candles(66,[68,65,62,58,55,52,48,46,49,54,58,62,67,71,73],{7:{l:38.5},8:{l:45.2}})),
+    z:[{type:T("sup"),a:P(38),b:P(44)},{type:T("res"),a:P(73),b:P(79)}],
+    ema:[[0,P(24)],[14,P(31)]],
+    m:[{i:7,t:T("buy")}],
+    tr:{i:8,e:P(49),sl:P(36.5),tp:P(73)},
+    t:[{i:0,v:P(41)-1.5,text:S("Support","Resistance"),cls:T("buy")},{i:0,v:P(76)-1.5,text:S("Resistance","Support"),cls:T("sell")},{i:0,v:P(24)+S(2.5,-5.5),text:"EMA200",cls:"ema"}]
+  };
+}
+function retest(side){
+  var k=sideKit(side), P=k.P, T=k.T, S=k.S;
+  return { aria:S("Resistance jebol jadi RBS, harga retest zona oranye, berlian hijau, lalu naik","Support jebol jadi SBR, harga retest zona oranye, berlian merah, lalu turun"),
+    c:k.C(candles(40,[44,42,47,51,54,63,68,72,75,71,67,62,63,68,74,79,84,87],{5:{l:53.2},11:{l:54},12:{l:56.4}})),
+    z:[{type:T("res"),a:P(55),b:P(61),to:5},{type:"flip",a:P(55),b:P(61),from:5},{type:T("res"),a:P(86),b:P(92)}],
+    ema:[[0,P(22)],[17,P(34)]],
+    m:[{i:11,t:T("buy")}],
+    tr:{i:12,e:P(63),sl:P(52),tp:P(86)},
+    pill:[{i:5,v:P(48),text:S("RBS ⚠","SBR ⚠")}],
+    t:[{i:0,v:P(58)-1.5,text:S("Resistance","Support"),cls:T("sell")},{i:0,v:P(89)-1.5,text:S("Resistance berikut","Support berikut"),cls:T("sell")},{i:0,v:P(22)+S(2.5,-5.5),text:"EMA200",cls:"ema"}]
+  };
+}
+function obConf(side){
+  var k=sideKit(side), P=k.P, T=k.T, S=k.S;
+  return { aria:S("Berlian hijau di dalam Bullish OB yang menumpuk dengan support dan VAL","Berlian merah di dalam Bearish OB yang menumpuk dengan resistance dan VAH"),
+    c:k.C(candles(50,[46,43,50,56,61,64,60,56,52,48,47,51,55,60,64,68,72,75],{1:{h:48,l:39},10:{l:41.5},11:{l:46.4}})),
+    z:[{type:T("sup"),a:P(41),b:P(46),from:2},{type:T("obBull"),a:P(39),b:P(43.5),from:1}],
+    l:[{type:"svp",v:P(46.5),dash:true,from:2},{type:"poc",v:P(62)},{type:"svp",v:P(76),dash:true}],
+    ema:[[0,P(20)],[17,P(30)]],
+    m:[{i:10,t:T("buy")}],
+    tr:{i:11,e:P(51),sl:P(38),tp:P(76)},
+    t:[{i:4,v:P(41.2)-1.5,text:S("Bullish OB + Support","Bearish OB + Resistance"),cls:T("buy")+" b"},
+       {i:5,v:P(46.5)+S(1.6,-5.8),text:S("VAL","VAH"),cls:"svp"},
+       {i:8,v:P(62)+S(1.6,-5.8),text:"POC",cls:"svp"},
+       {i:0,v:P(76)+S(1.6,-5.8),text:S("VAH","VAL"),cls:"svp"},
+       {i:10,v:P(31)-S(0,-3.5),text:"alert konfluensi",cls:"acc",a:"middle"},
+       {i:0,v:P(20)+S(-6,2.5),text:"EMA200",cls:"ema"}]
+  };
+}
+function sweep(side){
+  var k=sideKit(side), P=k.P, T=k.T, S=k.S;
+  return { aria:S("Ekor candle menyapu liquidity di bawah support lalu close kembali di atas, berlian hijau","Ekor candle menyapu liquidity di atas resistance lalu close kembali di bawah, berlian merah"),
+    c:k.C(candles(58,[55,50,46,44,49,55,59,62,58,54,50,47,45,48,53,58,63,68,73,77],{3:{l:37.5},12:{l:34.5},13:{l:44.8}})),
+    z:[{type:T("sup"),a:P(38.5),b:P(44.5),from:3},{type:T("res"),a:P(76),b:P(82)}],
+    l:[{type:T("liqLow"),v:P(37.5),from:3}],
+    ema:[[0,P(12)],[19,P(22)]],
+    m:[{i:12,t:T("buy")}],
+    tr:{i:13,e:P(48),sl:P(33),tp:P(78)},
+    t:[{i:3,v:P(37.5)-S(5,-1.5),text:"12.7K",cls:T("liqLow"),a:"middle"},
+       {i:6,v:P(41.5)-1.5,text:S("Support","Resistance"),cls:T("buy")},
+       {i:12,v:P(26)-S(0,-3.5),text:"sweep",cls:"acc",a:"middle"},
+       {i:0,v:P(79)-1.5,text:S("Resistance","Support"),cls:T("sell")},
+       {i:0,v:P(12)+S(2.5,-5.5),text:"EMA200",cls:"ema"}]
+  };
+}
+function chase(){
+  return { aria:"Harga turun jauh tanpa level dekat, tanda silang: jangan kejar, tunggu pullback ke zona oranye",
+    extra:5,
+    c:candles(58,[57,59,56,57,54,48,41,35,28,22,16,19],{10:{l:12.5}}),
+    z:[{type:"sup",a:52,b:58,to:4},{type:"flip",a:52,b:58,from:4},{type:"wait",a:51,b:59,from:12.6,to:15}],
+    ema:[[0,74],[11,66]],
+    m:[{i:11,t:"x"}],
+    pill:[{i:4,v:63,text:"SBR ⚠"}],
+    p:[{pts:[[11.4,21],[13.4,49]]}],
+    t:[{i:7,v:46,text:"turun ±7× ATR",cls:"sell"},{i:11,v:30,text:"jangan kejar",cls:"sell b",a:"middle"},{i:13.8,v:62,text:"tunggu di sini",cls:"acc",a:"middle"},{i:0,v:76.5,text:"EMA200",cls:"ema"}]
+  };
+}
+function againstBias(){
+  return { aria:"Harga di bawah EMA200 menyentuh support, berlian hijau disembunyikan filter, lalu support jebol",
+    c:candles(60,[57,53,49,45,41,38,42,44,41,37,33,29,25,21],{5:{l:31},6:{l:37.2}}),
+    z:[{type:"sup",a:30,b:36,to:10},{type:"flip",a:30,b:36,from:10}],
+    ema:[[0,70],[13,58]],
+    m:[{i:5,t:"filtered"}],
+    pill:[{i:11.4,v:41,text:"SBR ⚠"}],
+    t:[{i:5,v:19,text:"◆ hijau disembunyikan filter",cls:"",a:"middle"},{i:0,v:72.5,text:"EMA200 (harga di bawah)",cls:"ema"},{i:0,v:33,text:"Support",cls:"buy"}]
+  };
+}
+function mitigated(){
+  return { aria:"Bullish OB ditembus close lalu dihapus, harga kembali ke area itu dan bukan zona lagi",
+    extra:2,
+    c:candles(50,[47,43,49,55,58,54,49,44,36,32,30,34,38,41,43,38,33,29],{1:{h:48,l:39}}),
+    z:[{type:"dead",a:39,b:43.5,from:1,to:8}],
+    m:[{i:14,t:"x"}],
+    t:[{i:4,v:39.8,text:"OB lama",cls:""},{i:8,v:29,text:"close tembus → OB dihapus",cls:"sell",a:"middle"},{i:14,v:55,text:"bukan zona lagi",cls:"sell b",a:"middle"}]
+  };
+}
+function thirdTouch(){
+  return { aria:"Resistance ditolak dua kali dengan berlian merah, sentuhan ketiga menembus dan menjadi RBS",
+    c:candles(46,[50,56,60,54,50,53,57,60,56,54,58,61,66,71,74,72],{2:{h:64.5},7:{h:65},11:{h:66}}),
+    z:[{type:"res",a:62,b:68,to:12},{type:"flip",a:62,b:68,from:12}],
+    m:[{i:2,t:"sell"},{i:7,t:"sell"}],
+    pill:[{i:14,v:58,text:"RBS ⚠"}],
+    t:[{i:2,v:76,text:"1",cls:"acc",a:"middle"},{i:7,v:76,text:"2",cls:"acc",a:"middle"},{i:11,v:76,text:"3: jangan SELL",cls:"sell b",a:"middle"},{i:0,v:63.5,text:"Resistance",cls:"sell"}]
+  };
+}
+function caseStudy(){
+  var c=candles(3718,[3722,3728,3734,3741,3747,3741,3738,3744,3746,3740,3737,3742,3749,3753,3757,3752,3755,3758,3751,3754,3749,3745,3742,3737,3730,3722,3716,3708,3700,3695,3699,3703,3706.5],
+    {4:{h:3750.5},8:{h:3749},14:{h:3760.5},17:{h:3761},29:{l:3693.5}},2.2);
+  return { aria:"XAU M5 19 November: berlian merah di 3745 sampai 3760, SBR jam 09:30, turun ke 3693, zona tunggu sell 3735 sampai 3745",
+    W:640,H:320,min:3686,max:3808,extra:8,axis:[3700,3720,3740,3760,3780,3800],now:3706.5,
+    c:c,
+    z:[{type:"obBear",a:3795,b:3800},{type:"res",a:3755,b:3760.5,from:12,to:22},{type:"flip",a:3735,b:3742,from:10},{type:"wait",a:3734,b:3746,from:33.6,to:39.4}],
+    l:[{type:"svp",v:3800,dash:true},{type:"poc",v:3751,from:18},{type:"svp",v:3737,dash:true,from:18}],
+    ema:[[0,3768],[10,3763],[20,3757],[32,3752],[40,3750.5]],
+    m:[{i:4,t:"sell"},{i:8,t:"sell"},{i:14,t:"sell"},{i:17,t:"sell"}],
+    pill:[{i:21,v:3733,text:"SBR ⚠"}],
+    p:[{pts:[[32.4,3708],[35.2,3738],[38.4,3713]]},{pts:[[32.4,3705],[36.4,3692]],alt:true}],
+    t:[{i:1,v:3796.3,text:"Bearish OB 3795–3800",cls:"sell b"},{i:16,v:3802,text:"pVAH 3800",cls:"svp"},
+       {i:12,v:3765.5,text:"Res Vol -4626",cls:"sell"},{i:1,v:3771,text:"EMA200",cls:"ema"},
+       {i:23,v:3752.6,text:"POC 3751",cls:"svp"},{i:29,v:3738.6,text:"VAL",cls:"svp"},
+       {i:36.5,v:3749,text:"zona tunggu SELL",cls:"acc",a:"middle"},
+       {i:38.6,v:3711,text:"A",cls:"acc"},{i:36.7,v:3689.5,text:"B",cls:""},
+       {i:29,v:3689,text:"low 3693",cls:"",a:"middle"}]
+  };
+}
+
+/* ---------- konten kartu ---------- */
+var SC=[
+ {code:"B1",side:"buy",grade:"B",title:"Pantulan pertama di Support",spec:touch("buy"),
+  when:"Harga turun ke box support hijau untuk pertama kali dan ditolak (ekor bawah panjang).",
+  checks:["Bias M15 bullish: harga di atas EMA200","Harga menyentuh box support hijau","◆ hijau muncul di bawah candle","Candle rejection: ekor bawah panjang atau close bullish","Jarak ke resistance berikutnya minimal 2× jarak SL"],
+  exec:["Close candle konfirmasi di M1","Di bawah box support + buffer","Box resistance berikutnya atau VAH"],
+  alert:"🟢 Support Touch",up:"Jadi nilai A kalau support itu menumpuk dengan OB atau VAL/POC."},
+ {code:"S1",side:"sell",grade:"B",title:"Penolakan pertama di Resistance",spec:touch("sell"),
+  when:"Harga naik ke box resistance merah untuk pertama kali dan ditolak (ekor atas panjang).",
+  checks:["Bias M15 bearish: harga di bawah EMA200","Harga menyentuh box resistance merah","◆ merah muncul di atas candle","Candle rejection: ekor atas panjang atau close bearish","Jarak ke support berikutnya minimal 2× jarak SL"],
+  exec:["Close candle konfirmasi di M1","Di atas box resistance + buffer","Box support berikutnya atau VAL"],
+  alert:"🔴 Resistance Touch",up:"Jadi nilai A kalau resistance itu menumpuk dengan OB atau VAH/POC."},
+ {code:"B2",side:"buy",grade:"B",title:"Retest RBS: resistance jadi support",spec:retest("buy"),
+  when:"Resistance jebol ke atas, box berubah oranye dengan label RBS ⚠. Harga turun lagi ke zona itu lalu memantul.",
+  checks:["Bias M15 bullish","Label RBS ⚠ muncul, box jadi oranye putus-putus","Jangan beli saat breakout. Tunggu harga kembali ke zona oranye","◆ hijau muncul di retest pertama"],
+  exec:["Close candle konfirmasi setelah ◆","Di bawah zona oranye + buffer","High breakout, lalu resistance berikutnya"],
+  alert:"⬆️ Resistance Break → 🟢 RBS RETEST - BUY"},
+ {code:"S2",side:"sell",grade:"B",title:"Retest SBR: support jadi resistance",spec:retest("sell"),
+  when:"Support jebol ke bawah, box berubah oranye dengan label SBR ⚠. Harga naik lagi ke zona itu lalu ditolak. Ini pola XAU 19 Nov jam 09:30.",
+  checks:["Bias M15 bearish","Label SBR ⚠ muncul, box jadi oranye putus-putus","Jangan jual saat breakdown. Tunggu harga kembali ke zona oranye","◆ merah muncul di retest pertama"],
+  exec:["Close candle konfirmasi setelah ◆","Di atas zona oranye + buffer","Low breakdown, lalu support berikutnya"],
+  alert:"⬇️ Support Break → 🔴 SBR RETEST - SELL"},
+ {code:"B3",side:"buy",grade:"A+",title:"◆ di dalam Bullish OB + Support + VAL",spec:obConf("buy"),
+  when:"Harga turun ke Bullish OB yang menumpuk dengan box support dan VAL dari SVP. Tiga alasan beli di satu tempat.",
+  checks:["Bias M15 bullish","Pita hijau Bullish OB masih tampil (belum ditembus)","OB menumpuk dengan box support","Ada VAL atau POC di zona yang sama (indikator SVP)","◆ hijau muncul di dalam OB"],
+  exec:["Close candle konfirmasi di M1","Di bawah dasar OB + buffer, bukan hanya di bawah box","TP1 POC (magnet), TP2 VAH"],
+  alert:"🟢🧱 KONFLUENSI ◆ BUY + Bullish OB"},
+ {code:"S3",side:"sell",grade:"A+",title:"◆ di dalam Bearish OB + Resistance + VAH",spec:obConf("sell"),
+  when:"Harga naik ke Bearish OB yang menumpuk dengan box resistance dan VAH. Di chart 19 Nov ada contohnya: Bearish OB 3795–3800 tepat di pVAH 3800.",
+  checks:["Bias M15 bearish","Pita merah Bearish OB masih tampil (belum ditembus)","OB menumpuk dengan box resistance","Ada VAH atau POC di zona yang sama (indikator SVP)","◆ merah muncul di dalam OB"],
+  exec:["Close candle konfirmasi di M1","Di atas puncak OB + buffer, bukan hanya di atas box","TP1 POC (magnet), TP2 VAL"],
+  alert:"🔴🧱 KONFLUENSI ◆ SELL + Bearish OB"},
+ {code:"B4",side:"buy",grade:"A",title:"Sweep liquidity lalu balik ke Support",spec:sweep("buy"),
+  when:"Ekor candle menusuk ke bawah garis liquidity (swing low) untuk menyapu stop, lalu close kembali di atas support.",
+  checks:["Bias M15 bullish","Ada garis liquidity teal + angka volume di bawah atau di dalam support","Ekor menembus garis itu, tapi CLOSE kembali di atas support","Garis liquidity tetap utuh (berubah putus-putus hanya kalau close tembus)","◆ hijau muncul"],
+  exec:["Close candle yang kembali ke atas support","Di bawah ujung ekor sweep + buffer","Resistance berikutnya"],
+  alert:"🟢 Support Touch",warn:"Kalau candle close di bawah garis dan garis berubah putus-putus, itu bukan sweep. Support jebol, pindah ke skenario S2 (SBR)."},
+ {code:"S4",side:"sell",grade:"A",title:"Sweep liquidity lalu balik ke Resistance",spec:sweep("sell"),
+  when:"Ekor candle menusuk ke atas garis liquidity (swing high) untuk menyapu stop, lalu close kembali di bawah resistance.",
+  checks:["Bias M15 bearish","Ada garis liquidity merah + angka volume di atas atau di dalam resistance","Ekor menembus garis itu, tapi CLOSE kembali di bawah resistance","Garis liquidity tetap utuh (berubah putus-putus hanya kalau close tembus)","◆ merah muncul"],
+  exec:["Close candle yang kembali ke bawah resistance","Di atas ujung ekor sweep + buffer","Support berikutnya"],
+  alert:"🔴 Resistance Touch",warn:"Kalau candle close di atas garis dan garis berubah putus-putus, itu bukan sweep. Resistance jebol, pindah ke skenario B2 (RBS)."},
+ {code:"K1",side:"skip",grade:"SKIP",title:"Mengejar harga yang sudah lari",spec:chase(),
+  when:"Harga sudah bergerak jauh dan tidak ada level di dekatnya. Di XAU 19 Nov: turun sekitar 50 poin, ±7× ATR.",
+  checks:["SL harus lebar karena tidak ada level untuk berlindung","RR jelek, dan pullback bisa tajam","Harga biasanya kembali dulu ke zona yang jebol"],
+  todo:"Tunggu pullback ke zona oranye atau OB terdekat, lalu pakai S2. Kalau harga tidak kembali, tidak ada trade."},
+ {code:"K2",side:"skip",grade:"SKIP",title:"Beli di support saat bias bearish",spec:againstBias(),
+  when:"Harga di bawah EMA200 tapi turun ke support. Filter MA200 sengaja menyembunyikan ◆ hijau di sini.",
+  checks:["Melawan arah M15","Pantulannya biasanya pendek, lalu support jebol jadi SBR","Filter ini membuang sekitar 77% sinyal untuk mencegah situasi ini"],
+  todo:"Jangan buy manual. Kalau support jebol, cari SELL di retest SBR (S2). Kebalikannya berlaku untuk SELL di resistance saat bias bullish."},
+ {code:"K3",side:"skip",grade:"SKIP",title:"OB yang sudah ditembus",spec:mitigated(),
+  when:"Bullish OB ditembus, lalu indikator menghapusnya. Saat harga kembali ke area itu, tidak ada lagi zona beli.",
+  checks:["Order institusi di sana sudah terisi (mitigated)","Kotak yang sudah hilang jangan dipakai dari ingatan","Untuk XAU, pakai Mitigation = Close supaya OB tidak hilang hanya karena ekor sweep"],
+  todo:"Tunggu OB baru. Area OB yang ditembus kadang malah berbalik jadi resistance."},
+ {code:"K4",side:"skip",grade:"SKIP",title:"Sentuhan ketiga di level yang sama",spec:thirdTouch(),
+  when:"Level sudah menahan harga dua kali. Sentuhan ketiga sering menembus.",
+  checks:["Order di level itu makin habis setiap kali disentuh","Sentuhan pertama paling kuat","Lewat 1 jam setelah ◆ M15, level biasanya sudah capek"],
+  todo:"Skip SELL di sentuhan ke-3. Kalau tembus dan muncul RBS ⚠, tunggu retest untuk BUY (B2)."}
+];
+
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+function card(s){
+  var sideChip=s.side==="buy"?'<span class="chip s-buy">BUY</span>':s.side==="sell"?'<span class="chip s-sell">SELL</span>':'<span class="chip s-skip">JANGAN ENTRY</span>';
+  var g=s.grade==="A+"?"g-ap":s.grade==="A"?"g-a":s.grade==="B"?"g-b":"g-skip";
+  var h='<article class="card" data-side="'+s.side+'">'+
+    '<div class="card-h">'+sideChip+'<span class="chip '+g+'">'+(s.grade==="SKIP"?"SKIP":"Nilai "+s.grade)+'</span><span class="code">'+s.code+'</span></div>'+
+    '<h3>'+esc(s.title)+'</h3><figure class="fig">'+render(s.spec)+'</figure>'+
+    '<p class="when">'+esc(s.when)+'</p>'+
+    '<h4>'+(s.side==="skip"?"Kenapa jangan":"Syarat")+'</h4><ul class="checks">'+s.checks.map(function(c){return '<li>'+esc(c)+'</li>';}).join('')+'</ul>';
+  if(s.exec){ h+='<dl class="exec"><dt>Entry</dt><dd>'+esc(s.exec[0])+'</dd><dt class="sl">SL</dt><dd>'+esc(s.exec[1])+'</dd><dt class="tp">TP</dt><dd>'+esc(s.exec[2])+'</dd></dl>'; }
+  if(s.todo){ h+='<p class="do"><b>Yang dilakukan:</b> '+esc(s.todo)+'</p>'; }
+  if(s.alert){ h+='<p class="alertline"><span>Alert</span><code>'+esc(s.alert)+'</code></p>'; }
+  if(s.up){ h+='<p class="cap">'+esc(s.up)+'</p>'; }
+  if(s.warn){ h+='<p class="warn">'+esc(s.warn)+'</p>'; }
+  return h+'</article>';
+}
+
+/* ---------- kamus visual ---------- */
+function sw(inner){return '<svg viewBox="0 0 44 26" aria-hidden="true">'+inner+'</svg>';}
+var LG=[
+ [sw('<rect class="z z-sup" x="3" y="8" width="38" height="10"/>'),"Box hijau + Vol","Support dari pivot dengan volume beli."],
+ [sw('<rect class="z z-res" x="3" y="8" width="38" height="10"/>'),"Box merah + Vol","Resistance dari pivot dengan volume jual."],
+ [sw('<rect class="z z-flip" x="3" y="8" width="38" height="10"/>'),"Box oranye + SBR/RBS ⚠","Level jebol dan berbalik fungsi. SBR: support jadi resistance. RBS: kebalikannya."],
+ [sw('<polygon class="mk-buy" points="12,8 17,13 12,18 7,13"/><polygon class="mk-sell" points="32,8 37,13 32,18 27,13"/>'),"◆ hijau / ◆ merah","Sinyal BUY / SELL saat level menahan harga. Sudah difilter EMA200."],
+ [sw('<rect class="z z-obBull" x="0" y="8" width="44" height="10"/><line class="ob-mid" x1="0" x2="44" y1="13" y2="13"/>'),"Pita panjang + garis abu","Order Block (hijau beli, merah jual). Garis abu = 50%. Hilang kalau ditembus."],
+ [sw('<line class="lv l-liqLow" x1="3" x2="41" y1="16" y2="16"/><text class="tx liqLow" x="4" y="12">12.7K</text>'),"Garis tipis + angka","Liquidity: tumpukan stop order di swing. Putus-putus = close sudah tembus."],
+ [sw('<path class="ema" d="M3,19 C15,17 28,11 41,8"/>'),"Garis cyan tebal","EMA200. Harga di atas: cari BUY. Di bawah: cari SELL."],
+ [sw('<rect class="z z-dead" x="3" y="8" width="38" height="10"/>'),"Zona abu (di playbook)","OB yang sudah ditembus. Di chart asli kotaknya hilang."],
+ [sw('<line class="lv l-svp" x1="3" x2="41" y1="7" y2="7"/><line class="lv l-poc" x1="3" x2="41" y1="13" y2="13"/><line class="lv l-svp" x1="3" x2="41" y1="19" y2="19"/>'),"VAH / POC / VAL (SVP)","Value area sesi. POC magnet harga, VAH/VAL untuk target TP."]
+];
+
+document.getElementById("legend").innerHTML=LG.map(function(x){return '<div class="lg">'+x[0]+'<div><b>'+x[1]+'</b><span>'+x[2]+'</span></div></div>';}).join('');
+document.getElementById("cards").innerHTML=SC.map(card).join('');
+document.getElementById("case-chart").innerHTML=render(caseStudy());
+
+var btns=[].slice.call(document.querySelectorAll(".filters button"));
+function applyFilter(f){
+  btns.forEach(function(b){b.setAttribute("aria-pressed",String(b.getAttribute("data-f")===f));});
+  [].forEach.call(document.querySelectorAll("#cards .card"),function(c){c.hidden=!(f==="all"||c.getAttribute("data-side")===f);});
+  try{localStorage.setItem("pb-filter",f);}catch(e){}
+}
+btns.forEach(function(b){b.addEventListener("click",function(){applyFilter(b.getAttribute("data-f"));});});
+var saved=null; try{saved=localStorage.getItem("pb-filter");}catch(e){}
+if(saved&&/^(all|buy|sell|skip)$/.test(saved)) applyFilter(saved);
+})();
+</script>
