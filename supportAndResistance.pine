@@ -411,10 +411,21 @@ switch
 //   BUY (support hold / RBS retest)  hanya tampil saat bullBias (harga di atas MA200)
 //   SELL (resistance hold / SBR retest) hanya tampil saat bearBias (harga di bawah MA200)
 // Saat useEmaFilter = OFF, bullBias/bearBias = true → sinyal sama persis versi tanpa filter.
-bool sig_res_holds = res_holds and bearBias
-bool sig_sup_holds = sup_holds and bullBias
-bool sig_rbs_buy   = res_is_sup and ta.crossover(low, resistanceLevel)  and bullBias
-bool sig_sbr_sell  = sup_is_res and ta.crossunder(high, supportLevel)   and bearBias
+//
+// ◆ PALSU SAAT LEVEL BARU (diperbaiki 30 Nov 2026, atas persetujuan user):
+// ta.crossover(low, level) membandingkan low[1] dengan level LAMA dan low dengan level BARU.
+// Di bar saat pivot baru menggeser level, sinyal bisa menyala padahal harga tidak menyentuh
+// apa pun. Backtest XAU M5 11 Mei–10 Jun 2026: 69 dari 327 ◆ (21%) jenis ini, rata-rata −0,44R.
+// Filter di bawah hanya membuang ◆ di bar itu. State flip (warna box, label SBR/RBS) TIDAK diubah.
+bool skipNewLevel = input.bool(true, "Saring ◆ saat level baru terbentuk", group = "💎 Sinyal ◆",
+      tooltip = "✅ ON: ◆ tidak muncul di bar saat box S/R baru menggantikan box lama (sinyal palsu, harga tidak benar-benar menyentuh level).\n❌ OFF: perilaku lama.")
+bool supNew = skipNewLevel and not na(supportLevel)    and (na(supportLevel[1])    or supportLevel    != supportLevel[1])
+bool resNew = skipNewLevel and not na(resistanceLevel) and (na(resistanceLevel[1]) or resistanceLevel != resistanceLevel[1])
+
+bool sig_res_holds = res_holds and bearBias and not resNew
+bool sig_sup_holds = sup_holds and bullBias and not supNew
+bool sig_rbs_buy   = res_is_sup and ta.crossover(low, resistanceLevel)  and bullBias and not resNew
+bool sig_sbr_sell  = sup_is_res and ta.crossunder(high, supportLevel)   and bearBias and not supNew
 
 // Plot Res and Sup breakouts and holds
 plotchar(sig_res_holds, "Resistance Holds", "◆", color=#e92929, size=size.tiny, location=location.abovebar, offset=-1)
