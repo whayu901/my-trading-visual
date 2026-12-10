@@ -15,6 +15,9 @@
 //|   - MA cepat/lambat (visual saja, tidak mempengaruhi ◆)          |
 //|   - Order Block (LuxAlgo, CC BY-NC-SA 4.0): 3 OB terbaru per sisi|
 //|   - Alert MT5 untuk tiap ◆ (+ keterangan kalau di dalam OB)      |
+//|   - Konteks kualitas di alert (9 Des 2026): jarak ke MA200 dalam |
+//|     ATR, bias M15 searah/berlawanan, ruang ke level lawan (R).   |
+//|     Hanya informasi; kapan sinyal muncul TIDAK berubah.          |
 //|                                                                  |
 //|  Belum dibawa: Liquidity Swings, tabel info, arsiran antar-MA,   |
 //|  alert konfluensi cross M5.                                      |
@@ -27,7 +30,7 @@
 #property version     "1.00"
 #property description "SR Fast 7,2,1 versi MT5: box S/R + diamond + bias MA200 + Order Block"
 #property indicator_chart_window
-#property indicator_buffers 7
+#property indicator_buffers 9
 #property indicator_plots   5
 
 #property indicator_label1  "BUY diamond"
@@ -71,7 +74,9 @@ input ENUM_TIMEFRAMES BiasTF        = PERIOD_CURRENT;  // TF bias (CURRENT = TF 
 input group "=== Sinyal Diamond ==="
 input bool   SkipNewLevel     = true;   // Saring diamond palsu saat level baru terbentuk
 input bool   EnableAlerts     = true;   // Alert MT5 saat diamond muncul
-input bool   PushNotification = false;  // Juga kirim push ke MT5 di HP
+input bool   PushNotification = true;   // Juga kirim push ke MT5 di HP
+input bool   AlertContext     = true;   // Tambah konteks kualitas di alert (tidak mengubah sinyal)
+input double WeakBiasATR      = 0.5;    // Jarak ke MA200 < ini (x ATR14) = bias lemah
 
 input group "=== MA visual ==="
 input bool       ShowMA  = true;    // Tampilkan MA cepat & lambat
@@ -99,6 +104,9 @@ input color  OBMidColor        = clrGray;         // Garis tengah OB
 
 //--- Buffers
 double BuyBuf[], SellBuf[], MA200Buf[], FastBuf[], SlowBuf[], AtrBuf[], VolBuf[];
+// Buffer 7 & 8 (tersembunyi) untuk EA backtest: tepi zona tempat SL diletakkan,
+// diisi di bar yang sama dengan ◆. BUY = batas bawah zona, SELL = batas atas zona.
+double ZoneBuyBuf[], ZoneSellBuf[];
 
 //--- Effective settings
 int    gL = 7, gVolLen = 2;
@@ -123,6 +131,7 @@ int    obOs = 0;
 
 //--- HTF bias
 int      hHTF = INVALID_HANDLE;
+int      hCtx = INVALID_HANDLE;   // MA200 M15 khusus untuk konteks alert
 double   htfMA[];
 datetime htfTime[];
 bool     useHTF = false;
@@ -137,6 +146,8 @@ int OnInit()
    SetIndexBuffer(4, SlowBuf,  INDICATOR_DATA);
    SetIndexBuffer(5, AtrBuf,   INDICATOR_CALCULATIONS);
    SetIndexBuffer(6, VolBuf,   INDICATOR_CALCULATIONS);
+   SetIndexBuffer(7, ZoneBuyBuf,  INDICATOR_CALCULATIONS);
+   SetIndexBuffer(8, ZoneSellBuf, INDICATOR_CALCULATIONS);
 
    PlotIndexSetInteger(0, PLOT_ARROW, 117);        // Wingdings ◆
    PlotIndexSetInteger(1, PLOT_ARROW, 117);
@@ -187,8 +198,18 @@ int OnInit()
       }
    }
 
+   // Konteks alert: bias M15 (hanya kalau chart di bawah M15)
+   if(AlertContext && PeriodSeconds(_Period) < PeriodSeconds(PERIOD_M15))
+      hCtx = iMA(_Symbol, PERIOD_M15, BiasLen, 0, BiasType == BIAS_SMA ? MODE_SMA : MODE_EMA, PRICE_CLOSE);
+
    IndicatorSetString(INDICATOR_SHORTNAME,
       StringFormat("SR Fast %d,%d,%.1f", gL, gVolLen, gBoxW));
+   // Satu baris log supaya setting yang benar-benar dipakai bisa dicek
+   // (penting saat dipanggil EA lewat iCustom di Strategy Tester).
+   PrintFormat("SRFast_SND init: %s %s | lookback %d vol %d box %.2f | bias %s %s len %d TF %s | skipNew %s | alerts %s",
+               _Symbol, EnumToString(_Period), gL, gVolLen, gBoxW,
+               UseBiasFilter ? "ON" : "OFF", BiasType == BIAS_SMA ? "SMA" : "EMA", BiasLen,
+               EnumToString(BiasTF), SkipNewLevel ? "ON" : "OFF", EnableAlerts ? "ON" : "OFF");
    return INIT_SUCCEEDED;
 }
 
@@ -198,6 +219,8 @@ void OnDeinit(const int reason)
    ObjectsDeleteAll(0, PFX);
    if(hHTF != INVALID_HANDLE)
       IndicatorRelease(hHTF);
+   if(hCtx != INVALID_HANDLE)
+      IndicatorRelease(hCtx);
    ChartRedraw();
 }
 
@@ -244,6 +267,8 @@ int OnCalculate(const int rates_total,
       ArrayInitialize(SlowBuf,  EMPTY_VALUE);
       ArrayInitialize(AtrBuf,   0.0);
       ArrayInitialize(VolBuf,   0.0);
+      ArrayInitialize(ZoneBuyBuf,  EMPTY_VALUE);
+      ArrayInitialize(ZoneSellBuf, EMPTY_VALUE);
    }
 
    // 1) MA (garis visual + MA200 TF chart). Aman dihitung sampai candle berjalan:
@@ -273,8 +298,10 @@ int OnCalculate(const int rates_total,
       ProcessBar(t, time, open, high, low, close, tick_volume, live && t == last);
    lastProcessed = last;
 
-   BuyBuf[rates_total - 1]  = EMPTY_VALUE;
-   SellBuf[rates_total - 1] = EMPTY_VALUE;
+   BuyBuf[rates_total - 1]      = EMPTY_VALUE;
+   SellBuf[rates_total - 1]     = EMPTY_VALUE;
+   ZoneBuyBuf[rates_total - 1]  = EMPTY_VALUE;
+   ZoneSellBuf[rates_total - 1] = EMPTY_VALUE;
 
    // 4) Box berjalan diperpanjang ke candle terbaru (+1 bar seperti Pine)
    datetime tRight = time[rates_total - 1] + PeriodSeconds(_Period);
@@ -293,8 +320,10 @@ int OnCalculate(const int rates_total,
 void ProcessBar(int t, const datetime &time[], const double &open[], const double &high[],
                 const double &low[], const double &close[], const long &tick_volume[], bool alertBar)
 {
-   BuyBuf[t]  = EMPTY_VALUE;
-   SellBuf[t] = EMPTY_VALUE;
+   BuyBuf[t]      = EMPTY_VALUE;
+   SellBuf[t]     = EMPTY_VALUE;
+   ZoneBuyBuf[t]  = EMPTY_VALUE;
+   ZoneSellBuf[t] = EMPTY_VALUE;
 
    // --- delta volume (upAndDownVolume)
    if(close[t] > open[t])      isBuyVol = true;
@@ -399,8 +428,22 @@ void ProcessBar(int t, const datetime &time[], const double &open[], const doubl
    // ◆ di candle sentuhan (offset -1 seperti Pine)
    if(t >= 1)
    {
-      if(sigSupHolds || sigRbsBuy)   BuyBuf[t - 1]  = low[t - 1];
-      if(sigResHolds || sigSbrSell)  SellBuf[t - 1] = high[t - 1];
+      if(sigSupHolds || sigRbsBuy)
+      {
+         BuyBuf[t - 1] = low[t - 1];
+         // batas bawah zona: support hold = S1, retest RBS = R (dasar box resistance lama)
+         double zl = sigSupHolds ? S1 : R;
+         if(sigSupHolds && sigRbsBuy) zl = MathMin(S1, R);
+         ZoneBuyBuf[t - 1] = zl;
+      }
+      if(sigResHolds || sigSbrSell)
+      {
+         SellBuf[t - 1] = high[t - 1];
+         // batas atas zona: resistance hold = R1, retest SBR = S (puncak box support lama)
+         double zh = sigResHolds ? R1 : S;
+         if(sigResHolds && sigSbrSell) zh = MathMax(R1, S);
+         ZoneSellBuf[t - 1] = zh;
+      }
    }
 
    // --- label SBR / RBS
@@ -419,10 +462,10 @@ void ProcessBar(int t, const datetime &time[], const double &open[], const doubl
       bool inBear = InOB(obBear, OBBearShow, low[t], high[t]);
       string tf = StringSubstr(EnumToString(_Period), 7);
       string px = DoubleToString(close[t], _Digits);
-      if(sigRbsBuy)   SendAlert("BUY retest RBS (resistance jadi support)", tf, px, inBull ? "di dalam Bullish OB" : "");
-      if(sigSupHolds) SendAlert("BUY support hold", tf, px, inBull ? "di dalam Bullish OB" : "");
-      if(sigSbrSell)  SendAlert("SELL retest SBR (support jadi resistance)", tf, px, inBear ? "di dalam Bearish OB" : "");
-      if(sigResHolds) SendAlert("SELL resistance hold", tf, px, inBear ? "di dalam Bearish OB" : "");
+      if(sigRbsBuy)   SendAlert("BUY retest RBS (resistance jadi support)", tf, px, Context(true,  1, t, high, low, close, inBull));
+      if(sigSupHolds) SendAlert("BUY support hold", tf, px, Context(true,  0, t, high, low, close, inBull));
+      if(sigSbrSell)  SendAlert("SELL retest SBR (support jadi resistance)", tf, px, Context(false, 2, t, high, low, close, inBear));
+      if(sigResHolds) SendAlert("SELL resistance hold", tf, px, Context(false, 3, t, high, low, close, inBear));
       if(brekoutRes)  SendAlert("Resistance jebol, tunggu retest", tf, px, "");
       if(brekoutSup)  SendAlert("Support jebol, tunggu retest", tf, px, "");
    }
@@ -682,10 +725,85 @@ double HTFValue(datetime t)
 }
 
 //+------------------------------------------------------------------+
+//| Konteks alert — hanya informasi, TIDAK mengubah kapan sinyal     |
+//| muncul. kind: 0 support hold, 1 retest RBS, 2 retest SBR,        |
+//| 3 resistance hold.                                               |
+//+------------------------------------------------------------------+
+double ATR14At(int t, const double &high[], const double &low[], const double &close[])
+{
+   if(t < 15)
+      return 0.0;
+   double s = 0.0;
+   for(int i = t - 13; i <= t; i++)
+      s += MathMax(high[i] - low[i], MathMax(MathAbs(high[i] - close[i - 1]), MathAbs(low[i] - close[i - 1])));
+   return s / 14.0;
+}
+
+string Context(bool isBuy, int kind, int t, const double &high[], const double &low[],
+               const double &close[], bool inOB)
+{
+   string obTxt = inOB ? (isBuy ? " | di dalam Bullish OB" : " | di dalam Bearish OB") : "";
+   if(!AlertContext)
+      return obTxt;
+
+   string s = "";
+   int warn = 0;
+   double a = ATR14At(t, high, low, close);
+   double c = close[t];
+
+   // 1) Jarak ke MA200 bias: dekat = arah belum jelas (beda broker bisa membalik bias)
+   double ma = MA200Buf[t];
+   if(a > 0 && ma != EMPTY_VALUE && ma > 0)
+   {
+      double d = MathAbs(c - ma) / a;
+      s += StringFormat(" | MA200 %.1f ATR", d);
+      if(d < WeakBiasATR) { s += " (BIAS LEMAH)"; warn++; }
+   }
+
+   // 2) Bias M15 (bar M15 terakhir yang sudah close)
+   if(hCtx != INVALID_HANDLE)
+   {
+      double m[];
+      double c15 = iClose(_Symbol, PERIOD_M15, 1);
+      if(CopyBuffer(hCtx, 0, 1, 1, m) == 1 && m[0] > 0 && c15 > 0)
+      {
+         bool bull15 = c15 > m[0];
+         bool agree  = (isBuy == bull15);
+         s += " | M15 " + (bull15 ? "BULLISH" : "BEARISH") + (agree ? " (searah)" : " (BERLAWANAN)");
+         if(!agree) warn++;
+      }
+   }
+
+   // 3) Ruang ke level lawan, dalam R (SL di luar zona + 0.25 ATR seperti playbook)
+   if(a > 0)
+   {
+      double buf = 0.25 * a, sl = 0.0, tgt = 0.0;
+      bool hasT = false;
+      if(kind == 0)      { sl = S1 - buf; if(hasR && !resIsSup && R > c) { tgt = R; hasT = true; } }
+      else if(kind == 1) { sl = R - buf; }
+      else if(kind == 2) { sl = S + buf; }
+      else               { sl = R1 + buf; if(hasS && !supIsRes && S < c) { tgt = S; hasT = true; } }
+      double risk = isBuy ? c - sl : sl - c;
+      if(risk > 0 && hasT)
+      {
+         double rr = MathAbs(tgt - c) / risk;
+         s += StringFormat(" | ruang %.1fR", rr);
+         if(rr < 2.0) { s += " (KURANG)"; warn++; }
+      }
+      else
+         s += " | ruang: belum ada level lawan";
+   }
+
+   string head = (warn == 0) ? " | KUALITAS: OK" : StringFormat(" | KUALITAS: LEMAH (%d peringatan)", warn);
+   return head + s + obTxt;
+}
+
+//+------------------------------------------------------------------+
 void SendAlert(string what, string tf, string px, string extra)
 {
-   string msg = StringFormat("SR Fast [%s %s] %s @ %s%s", _Symbol, tf, what, px,
-                             extra == "" ? "" : " | " + extra);
+   string msg = StringFormat("SR Fast [%s %s] %s @ %s%s", _Symbol, tf, what, px, extra);
+   if(StringLen(msg) > 255)                       // batas panjang push MT5
+      msg = StringSubstr(msg, 0, 252) + "...";
    Alert(msg);
    if(PushNotification)
       SendNotification(msg);
