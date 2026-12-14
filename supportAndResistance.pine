@@ -749,8 +749,8 @@ if liqBtm
 // Order Block (OB) = candle terakhir tempat institusi menaruh order besar sebelum harga
 // bergerak. Deteksinya: VOLUME pivot high (lonjakan volume lokal) yang terjadi tepat di
 // swing low (→ Bullish OB) atau swing high (→ Bearish OB).
-//   • Bullish OB (hijau) = zona hl2 → low candle itu. Area BELI. Garis abu = titik tengah (50%).
-//   • Bearish OB (merah) = zona high → hl2 candle itu. Area JUAL.
+//   • Bullish OB (biru) = zona hl2 → low candle itu. Area BELI. Garis abu = titik tengah (50%).
+//   • Bearish OB (ungu) = zona high → hl2 candle itu. Area JUAL.
 //   • OB "mitigated" (disentuh tembus) → otomatis HILANG dari chart. Yang tampil = OB yang masih segar.
 //   • Label di dalam box: "Order Block Below" = OB bullish (area BELI), "Order Block Upper" = OB bearish (area JUAL).
 //
@@ -776,19 +776,19 @@ bool   obEnable     = input.bool(true, "Enable Order Blocks", group = grpOb, too
 int    obLength     = input.int(5, "Volume Pivot Length", minval = 1, group = grpOb, tooltip = "Berapa bar kiri & kanan untuk memastikan lonjakan volume itu puncak lokal.\nKecil = OB lebih banyak & lebih cepat muncul. Besar = lebih sedikit tapi lebih signifikan.\n\n⏳ OB baru tampil setelah N bar ini lewat (konfirmasi), jadi selalu telat N bar — tapi TIDAK repaint.")
 
 int    obBullShow   = input.int(3, "Bullish OB", minval = 1, inline = "obbull", group = grpOb)
-color  obBullBg     = input.color(color.new(#169400, 80), "", inline = "obbull", group = grpOb)
-color  obBullCss    = input.color(#169400, "", inline = "obbull", group = grpOb)
+color  obBullBg     = input.color(color.new(#2962ff, 80), "", inline = "obbull", group = grpOb)
+color  obBullCss    = input.color(#2962ff, "", inline = "obbull", group = grpOb)
 color  obBullAvgCss = input.color(color.new(#9598a1, 37), "", inline = "obbull", group = grpOb)
 
 int    obBearShow   = input.int(3, "Bearish OB", minval = 1, inline = "obbear", group = grpOb)
-color  obBearBg     = input.color(color.new(#ff1100, 80), "", inline = "obbear", group = grpOb)
-color  obBearCss    = input.color(#ff1100, "", inline = "obbear", group = grpOb)
+color  obBearBg     = input.color(color.new(#9c27b0, 80), "", inline = "obbear", group = grpOb)
+color  obBearCss    = input.color(#9c27b0, "", inline = "obbear", group = grpOb)
 color  obBearAvgCss = input.color(color.new(#9598a1, 37), "", inline = "obbear", group = grpOb)
 
 string obLineStyle  = input.string("⎯⎯⎯", "Average Line Style", options = ["⎯⎯⎯", "----", "····"], group = grpOb)
 int    obLineWidth  = input.int(1, "Average Line Width", minval = 1, group = grpOb)
 string obMitigation = input.string("Wick", "Mitigation Methods", options = ["Wick", "Close"], group = grpOb, tooltip = "Kapan OB dianggap habis (dihapus):\n• Wick = ekor candle menembus ujung OB (lebih ketat, OB cepat hilang).\n• Close = harga CLOSE menembus ujung OB (lebih longgar, tahan stop hunt/sweep).\n\nUntuk XAU yang sering sweep, 'Close' biasanya lebih masuk akal.")
-bool   obShowText   = input.bool(true, "Show OB Label", inline = "obtext", group = grpOb, tooltip = "Tampilkan tulisan di dalam box OB:\n• 'Order Block Below' = OB bullish (hijau, di bawah harga) → area BELI.\n• 'Order Block Upper' = OB bearish (merah, di atas harga) → area JUAL.\n\nTulisan muncul di sisi kanan box (dekat candle terakhir). Murni tampilan, tidak mempengaruhi deteksi, ◆, maupun alert.")
+bool   obShowText   = input.bool(true, "Show OB Label", inline = "obtext", group = grpOb, tooltip = "Tampilkan tulisan di dalam box OB:\n• 'Order Block Below' = OB bullish (biru, di bawah harga) → area BELI.\n• 'Order Block Upper' = OB bearish (ungu, di atas harga) → area JUAL.\n\nTulisan muncul di sisi kanan box (dekat candle terakhir). Murni tampilan, tidak mempengaruhi deteksi, ◆, maupun alert.")
 string obTextSize   = input.string("Small", "", options = ["Tiny", "Small", "Normal"], inline = "obtext", group = grpOb)
 
 int OB_MAX_KEEP = 100

@@ -100,13 +100,13 @@ input int    OBLength          = 5;               // Volume pivot length
 input int    OBBullShow        = 3;               // Jumlah Bullish OB
 input int    OBBearShow        = 3;               // Jumlah Bearish OB
 input bool   OBMitigationClose = false;           // Mitigasi pakai CLOSE (false = Wick)
-input color  OBBullColor       = C'20,60,45';     // Bullish OB
-input color  OBBearColor       = C'80,25,35';     // Bearish OB
+input color  OBBullColor       = C'20,45,110';    // Bullish OB (biru; S/R tetap hijau/merah)
+input color  OBBearColor       = C'75,30,105';    // Bearish OB (ungu; S/R tetap hijau/merah)
 input color  OBMidColor        = clrGray;         // Garis tengah OB
 input bool   OBShowLabel       = true;            // Tampilkan label "Order Block Below/Upper"
 input int    OBLabelFontSize   = 8;               // Ukuran font label OB
-input color  OBBullLabelColor  = C'110,200,150';  // Warna label Bullish OB (hijau muda)
-input color  OBBearLabelColor  = C'235,120,130';  // Warna label Bearish OB (merah muda)
+input color  OBBullLabelColor  = C'120,170,255';  // Warna label Bullish OB (biru muda)
+input color  OBBearLabelColor  = C'200,150,255';  // Warna label Bearish OB (ungu muda)
 
 //--- Buffers
 double BuyBuf[], SellBuf[], MA200Buf[], FastBuf[], SlowBuf[], AtrBuf[], VolBuf[];
