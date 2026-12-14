@@ -112,7 +112,7 @@ box_withd := box_withd * assetMultiplier
 // MA200 = filter ARAH/bias trend besar. S/R & Volume Profile kasih LEVEL (di mana),
 // MA200 kasih ARAH (ke mana). Aturannya: BUY hanya saat harga di ATAS MA200 (bias
 // naik), SELL hanya saat di BAWAH (bias turun). Searah prinsip "M15 DECIDES".
-// Tipe garis (EMA/SMA) bisa dipilih lewat input "Tipe MA200" — lihat tooltip-nya
+// Tipe garis (EMA/SMA) bisa dipilih lewat input "Tipe MA Bias" — lihat tooltip-nya
 // untuk angka pembanding hasil pengukuran 7 Sep 2026.
 //
 // Dihapus lalu DIKEMBALIKAN atas permintaan user pada 31 Agu 2026 (sesi yang sama).
@@ -124,15 +124,20 @@ box_withd := box_withd * assetMultiplier
 //
 // ⚠️ WARNA: sengaja CYAN + garis TEBAL supaya tidak tertukar dengan MA 10/21 di blok
 // berikutnya (oranye & ungu, garis tipis). Tiga garis di chart harus beda sekilas.
-string grpEma      = "🧭 MA200 Bias Filter"
-bool   showEma     = input.bool(true, "Show MA200 Line", group = grpEma)
-bool   useEmaFilter = input.bool(true, "Filter Signals by MA200 Bias", group = grpEma, tooltip = "✅ ON: sinyal BUY (◆ hijau) hanya muncul saat harga DI ATAS MA200; sinyal SELL (◆ merah) hanya saat DI BAWAH.\n❌ OFF: tampilkan semua sinyal seperti semula (tanpa filter). Matikan saat market jelas ranging.")
-string emaType     = input.string("EMA", "Tipe MA200", options = ["EMA", "SMA"], group = grpEma,
+//
+// 14 Des 2026: DEFAULT PANJANG DIGANTI 200 → 50 atas permintaan user (bias lebih cepat
+// ikut arah intraday untuk scalping). Masih bisa diubah lewat input "Panjang MA Bias".
+// Nama variabel internal (ema200, maBias200) sengaja tidak diganti supaya logika tidak
+// tersentuh. Catatan backtest di atas (31 Agu / 7 Sep) diukur di panjang 200, BELUM di 50.
+string grpEma      = "🧭 MA Bias Filter"
+bool   showEma     = input.bool(true, "Show MA Bias Line", group = grpEma)
+bool   useEmaFilter = input.bool(true, "Filter Signals by MA Bias", group = grpEma, tooltip = "✅ ON: sinyal BUY (◆ hijau) hanya muncul saat harga DI ATAS MA bias; sinyal SELL (◆ merah) hanya saat DI BAWAH.\n❌ OFF: tampilkan semua sinyal seperti semula (tanpa filter). Matikan saat market jelas ranging.")
+string emaType     = input.string("EMA", "Tipe MA Bias", options = ["EMA", "SMA"], group = grpEma,
       tooltip = "Diukur di XAU M5 (5.717 bar): EMA vs SMA di panjang 200 memberi bias yang SAMA 94% waktu, jumlah whipsaw nyaris identik (258x vs 254x), dan SMA cuma telat ~2 bar saat ganti arah.\n\nSebabnya: Pine memakai alpha=2/(len+1), yang titik beratnya SAMA PERSIS dengan SMA (99,5 bar). Jadi EMA200 TIDAK lebih cepat dari SMA200 — mitos.\n\nBeda nyatanya: SMA bisa bergerak walau harga diam, karena bar ke-201 keluar dari jendela (terukur 1,05x lebih besar di bar sepi, terjadi 54% waktu). EMA tidak punya artefak ini.\n\nDefault EMA. Ganti ke SMA kalau mau menyamakan dengan setup MT5.")
-int    emaLen      = input.int(200, "Panjang MA200", minval = 1, group = grpEma)
-string emaBiasTF   = input.timeframe("", "Bias Timeframe (kosong = TF chart)", group = grpEma, tooltip = "Kosongkan = MA200 di TF chart (smooth, tanpa lag).\nIsi '15' agar SELALU pakai bias M15 walau chart di M1/M5 (sesuai aturan 'M15 DECIDES, M5 EXECUTES').\nMode HTF ini NON-REPAINT: pakai bar HTF yang sudah close, jadi angka final & tidak berubah intrabar. Tradeoff: bias telat maks 1 bar HTF, dan garis tampak bertangga di TF kecil.")
-color  emaColor    = input.color(#00bcd4, "Warna MA200", group = grpEma)
-int    emaWidth    = input.int(3, "Tebal Garis MA200", minval = 1, maxval = 5, group = grpEma, tooltip = "Sengaja lebih tebal dari MA 10/21 biar gampang dibedain sekilas.")
+int    emaLen      = input.int(50, "Panjang MA Bias", minval = 1, group = grpEma, tooltip = "Default 50 (sejak 14 Des 2026; sebelumnya 200).\n\n50 = bias cepat ikut arah intraday (M5 ≈ 4 jam, M15 ≈ 12,5 jam), tapi lebih sering bolak-balik saat ranging, jadi filter lebih longgar.\n200 = bias trend besar (M5 ≈ 17 jam, M15 ≈ 2 hari), lebih stabil tapi telat saat market berbalik.\n\nBacktest lama diukur di 200; 50 belum diuji.")
+string emaBiasTF   = input.timeframe("", "Bias Timeframe (kosong = TF chart)", group = grpEma, tooltip = "Kosongkan = MA bias di TF chart (smooth, tanpa lag).\nIsi '15' agar SELALU pakai bias M15 walau chart di M1/M5 (sesuai aturan 'M15 DECIDES, M5 EXECUTES').\nMode HTF ini NON-REPAINT: pakai bar HTF yang sudah close, jadi angka final & tidak berubah intrabar. Tradeoff: bias telat maks 1 bar HTF, dan garis tampak bertangga di TF kecil.")
+color  emaColor    = input.color(#00bcd4, "Warna MA Bias", group = grpEma)
+int    emaWidth    = input.int(3, "Tebal Garis MA Bias", minval = 1, maxval = 5, group = grpEma, tooltip = "Sengaja lebih tebal dari MA 10/21 biar gampang dibedain sekilas.")
 
 // Kedua MA sengaja dihitung SETIAP bar lalu baru dipilih. Kalau ta.* ditaruh langsung
 // di dalam cabang kondisional, fungsinya tidak dipanggil tiap bar dan state internal
@@ -150,7 +155,7 @@ maBias200(src, len, shift) =>
 string effTF   = emaBiasTF == "" ? timeframe.period : emaBiasTF
 float  emaHTF  = request.security(syminfo.tickerid, effTF, maBias200(close, emaLen, true), lookahead = barmerge.lookahead_on)
 float  ema200  = emaBiasTF == "" ? maBias200(close, emaLen, false) : emaHTF
-plot(showEma ? ema200 : na, "MA200 Bias", color = emaColor, linewidth = emaWidth)
+plot(showEma ? ema200 : na, "MA Bias", color = emaColor, linewidth = emaWidth)
 
 // Bias arah — dipakai untuk filter sinyal di bagian bawah.
 // Saat filter OFF, kedua bias = true → sinyal identik dengan versi tanpa filter.
@@ -243,10 +248,10 @@ if barstate.islast
         table.cell(infoTable, 0, 3, ruleText, text_color=color.white, bgcolor=color.new(color.purple, 70), text_size=size.tiny)
         table.cell(infoTable, 1, 3, emojiText, text_color=color.white, bgcolor=color.new(color.purple, 70), text_size=size.tiny)
 
-    // MA200 bias row (label ikut tipe yang dipilih: EMA200 / SMA200)
+    // MA bias row (label ikut tipe & panjang yang dipilih, mis. EMA50 / SMA200)
     biasText  = not useEmaFilter ? "OFF" : close > ema200 ? "▲ BULLISH" : "▼ BEARISH"
     biasColor = not useEmaFilter ? color.new(color.gray, 50) : close > ema200 ? color.new(color.green, 30) : color.new(color.red, 30)
-    table.cell(infoTable, 0, 4, emaType + "200", text_color=color.white, bgcolor=color.new(color.black, 80), text_size=size.tiny)
+    table.cell(infoTable, 0, 4, emaType + str.tostring(emaLen), text_color=color.white, bgcolor=color.new(color.black, 80), text_size=size.tiny)
     table.cell(infoTable, 1, 4, biasText, text_color=color.white, bgcolor=biasColor, text_size=size.tiny)
 
 
@@ -453,9 +458,9 @@ if brekout_res and not res_is_sup[1]
 tf_text = timeframe.period
 
 // BREAK & RETEST ALERTS (Most important for scalping)
-alertcondition(sig_rbs_buy, title="🟢 RBS RETEST - BUY", message="🎯 [{{ticker}}] {{interval}} | RBS RETEST BUY\n💹 Entry: {{close}}\n⏰ Time: {{time}}\n📊 Old Resistance → Now Support\n🧭 Searah bias MA200 (saat filter ON)\n✅ HIGH PROBABILITY SETUP")
+alertcondition(sig_rbs_buy, title="🟢 RBS RETEST - BUY", message="🎯 [{{ticker}}] {{interval}} | RBS RETEST BUY\n💹 Entry: {{close}}\n⏰ Time: {{time}}\n📊 Old Resistance → Now Support\n🧭 Searah bias MA (saat filter ON)\n✅ HIGH PROBABILITY SETUP")
 
-alertcondition(sig_sbr_sell, title="🔴 SBR RETEST - SELL",message="🎯 [{{ticker}}] {{interval}} | SBR RETEST SELL\n📉 Entry: {{close}}\n⏰ Time: {{time}}\n📊 Old Support → Now Resistance\n🧭 Searah bias MA200 (saat filter ON)\n✅ HIGH PROBABILITY SETUP")
+alertcondition(sig_sbr_sell, title="🔴 SBR RETEST - SELL",message="🎯 [{{ticker}}] {{interval}} | SBR RETEST SELL\n📉 Entry: {{close}}\n⏰ Time: {{time}}\n📊 Old Support → Now Resistance\n🧭 Searah bias MA (saat filter ON)\n✅ HIGH PROBABILITY SETUP")
 
 // First Touch Alerts
 alertcondition(sig_res_holds, title="🔴 Resistance Touch", message="⚠️ [{{ticker}}] {{interval}} | RESISTANCE TOUCH\n📉 Level: {{close}}\n⏰ Time: {{time}}\n📊 Watch for rejection candle\n⚡ Quick scalp opportunity")
@@ -468,8 +473,8 @@ alertcondition(brekout_res, title="⬆️ Resistance Break", message="🚨 [{{ti
 alertcondition(brekout_sup, title="⬇️ Support Break", message="🚨 [{{ticker}}] {{interval}} | SUPPORT BROKEN\n📉 Price: {{close}}\n⏰ Time: {{time}}\n⏳ WAIT for pullback & retest\n🎯 Potential SBR setup coming")
 
 // --- KONFLUENSI CROSS (khusus M5) — diminta user 22 Sep 2026 ------------------
-// Sinyal BUY  = harga cross ke ATAS MA200  DAN MA cepat (13) cross ke atas MA lambat (21).
-// Sinyal SELL = harga cross ke BAWAH MA200 DAN MA cepat cross ke bawah MA lambat.
+// Sinyal BUY  = harga cross ke ATAS MA bias  DAN MA cepat (13) cross ke atas MA lambat (21).
+// Sinyal SELL = harga cross ke BAWAH MA bias DAN MA cepat cross ke bawah MA lambat.
 // Dua persilangan JARANG terjadi di bar yang sama, jadi dipakai jendela `xWin`:
 // alert menyala saat salah satu cross terjadi DAN cross satunya sudah terjadi dalam
 // xWin bar terakhir, searah. Hanya berlaku di chart M5 (dikunci timeframe.period).
@@ -481,7 +486,7 @@ alertcondition(brekout_sup, title="⬇️ Support Break", message="🚨 [{{ticke
 // konfirmasi dengan struktur S/R + bias M15. Tidak menyentuh sinyal ◆ sama sekali.
 string grpXal = "🔔 Alert Konfluensi Cross (M5)"
 int  xWin = input.int(3, "Jendela konfluensi (bar)", minval = 1, maxval = 20, group = grpXal,
-      tooltip = "Selisih maksimal (dalam bar) antara 'harga cross MA200' dan 'MA cepat cross MA lambat' agar dihitung satu sinyal. Dua cross jarang pas di bar yang sama.\n\n1 = paling ketat (nyaris harus sebar). 3 = default. Besar = lebih longgar, lebih sering nyala.\n\nMA cepat/lambat & tipe MA mengikuti grup '📈 Moving Average' (default EMA 13 & 21). MA200 mengikuti grup '🧭 MA200 Bias Filter'.")
+      tooltip = "Selisih maksimal (dalam bar) antara 'harga cross MA bias' dan 'MA cepat cross MA lambat' agar dihitung satu sinyal. Dua cross jarang pas di bar yang sama.\n\n1 = paling ketat (nyaris harus sebar). 3 = default. Besar = lebih longgar, lebih sering nyala.\n\nMA cepat/lambat & tipe MA mengikuti grup '📈 Moving Average' (default EMA 13 & 21). MA bias mengikuti grup '🧭 MA Bias Filter' (default 50).")
 bool xIsM5 = timeframe.period == "5"
 
 bool xBuyMA200  = ta.crossover(close, ema200)
@@ -493,8 +498,8 @@ bool xSellMAx   = ta.crossunder(maFast, maSlow)
 bool xBuy  = xIsM5 and ((xBuyMA200  and ta.barssince(xBuyMAx)  <= xWin) or (xBuyMAx  and ta.barssince(xBuyMA200)  <= xWin))
 bool xSell = xIsM5 and ((xSellMA200 and ta.barssince(xSellMAx) <= xWin) or (xSellMAx and ta.barssince(xSellMA200) <= xWin))
 
-alertcondition(xBuy,  title="🟢 KONFLUENSI CROSS - BUY (M5)",  message="🟢 [{{ticker}}] M5 | BUY KONFLUENSI\n💹 Harga cross ke ATAS MA200 + MA cepat cross ke atas MA lambat\n📈 Price: {{close}}\n⏰ {{time}}\n⚠️ Sinyal cross mekanis — konfirmasi dgn struktur S/R & bias M15")
-alertcondition(xSell, title="🔴 KONFLUENSI CROSS - SELL (M5)", message="🔴 [{{ticker}}] M5 | SELL KONFLUENSI\n📉 Harga cross ke BAWAH MA200 + MA cepat cross ke bawah MA lambat\n📉 Price: {{close}}\n⏰ {{time}}\n⚠️ Sinyal cross mekanis — konfirmasi dgn struktur S/R & bias M15")
+alertcondition(xBuy,  title="🟢 KONFLUENSI CROSS - BUY (M5)",  message="🟢 [{{ticker}}] M5 | BUY KONFLUENSI\n💹 Harga cross ke ATAS MA bias + MA cepat cross ke atas MA lambat\n📈 Price: {{close}}\n⏰ {{time}}\n⚠️ Sinyal cross mekanis — konfirmasi dgn struktur S/R & bias M15")
+alertcondition(xSell, title="🔴 KONFLUENSI CROSS - SELL (M5)", message="🔴 [{{ticker}}] M5 | SELL KONFLUENSI\n📉 Harga cross ke BAWAH MA bias + MA cepat cross ke bawah MA lambat\n📉 Price: {{close}}\n⏰ {{time}}\n⚠️ Sinyal cross mekanis — konfirmasi dgn struktur S/R & bias M15")
 
 // ◆
 // ---------------------------------------------------------------------------------------------------------------------}

@@ -24,9 +24,9 @@
 enum ENUM_EA_BIAS { EA_BIAS_EMA = 0, EA_BIAS_SMA = 1 };  // urutan sama dengan ENUM_SR_BIAS di indikator
 
 input group "=== Indikator SRFast_SND ==="
-input bool            UseBiasFilter = true;            // Filter bias MA200
-input ENUM_EA_BIAS    BiasType      = EA_BIAS_EMA;     // Tipe MA200
-input int             BiasLen       = 200;             // Panjang MA200
+input bool            UseBiasFilter = true;            // Filter bias MA
+input ENUM_EA_BIAS    BiasType      = EA_BIAS_EMA;     // Tipe MA bias
+input int             BiasLen       = 50;              // Panjang MA bias (default 50, sama dengan indikator)
 input ENUM_TIMEFRAMES BiasTF        = PERIOD_CURRENT;  // TF bias (CURRENT = TF chart, M15 = aturan "M15 DECIDES")
 input bool            SkipNewLevel  = true;            // Saring diamond palsu saat level baru
 

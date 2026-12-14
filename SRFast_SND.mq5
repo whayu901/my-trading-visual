@@ -9,7 +9,7 @@
 //|     (RMA, sama dengan ta.atr) x box width                        |
 //|   - Box berubah oranye saat jebol (SBR/RBS), kembali saat hold   |
 //|   - 4 sinyal ◆: support hold, resistance hold, retest RBS,       |
-//|     retest SBR, difilter bias MA200 (EMA/SMA, TF chart / HTF)    |
+//|     retest SBR, difilter bias MA (EMA/SMA, TF chart / HTF)       |
 //|   - Saringan ◆ palsu saat level baru terbentuk (fix 30 Nov 2026) |
 //|   - Label SBR / RBS                                              |
 //|   - MA cepat/lambat (visual saja, tidak mempengaruhi ◆)          |
@@ -30,7 +30,7 @@
 //+------------------------------------------------------------------+
 #property copyright   "snd - port dari supportAndResistance.pine (basis ChartPrime MPL 2.0)"
 #property version     "1.00"
-#property description "SR Fast 7,2,1 versi MT5: box S/R + diamond + bias MA200 + Order Block"
+#property description "SR Fast 7,2,1 versi MT5: box S/R + diamond + bias MA + Order Block"
 #property indicator_chart_window
 #property indicator_buffers 14
 #property indicator_plots   5
@@ -43,7 +43,7 @@
 #property indicator_type2   DRAW_ARROW
 #property indicator_color2  clrRed
 #property indicator_width2  1
-#property indicator_label3  "MA200 Bias"
+#property indicator_label3  "MA Bias"
 #property indicator_type3   DRAW_LINE
 #property indicator_color3  clrDeepSkyBlue
 #property indicator_width3  3
@@ -66,11 +66,11 @@ input int    ManualLookback  = 7;      // Manual lookback (dipakai kalau Auto OF
 input int    ManualVolLen    = 2;      // Manual volume filter
 input double ManualBoxWidth  = 1.0;    // Manual box width (x ATR200)
 
-input group "=== MA200 Bias Filter ==="
-input bool            ShowMA200     = true;            // Tampilkan garis MA200
-input bool            UseBiasFilter = true;            // BUY hanya di atas MA200, SELL hanya di bawah
-input ENUM_SR_BIAS    BiasType      = BIAS_EMA;        // Tipe MA200
-input int             BiasLen       = 200;             // Panjang MA200
+input group "=== MA Bias Filter (default 50) ==="
+input bool            ShowMA200     = true;            // Tampilkan garis MA bias
+input bool            UseBiasFilter = true;            // BUY hanya di atas MA bias, SELL hanya di bawah
+input ENUM_SR_BIAS    BiasType      = BIAS_EMA;        // Tipe MA bias
+input int             BiasLen       = 50;              // Panjang MA bias (default 50 sejak 14 Des 2026; dulu 200)
 input ENUM_TIMEFRAMES BiasTF        = PERIOD_CURRENT;  // TF bias (CURRENT = TF chart; isi M15 untuk bias M15)
 
 input group "=== Sinyal Diamond ==="
@@ -78,7 +78,7 @@ input bool   SkipNewLevel     = true;   // Saring diamond palsu saat level baru 
 input bool   EnableAlerts     = true;   // Alert MT5 saat diamond muncul
 input bool   PushNotification = true;   // Juga kirim push ke MT5 di HP
 input bool   AlertContext     = true;   // Tambah konteks kualitas di alert (tidak mengubah sinyal)
-input double WeakBiasATR      = 0.5;    // Jarak ke MA200 < ini (x ATR14) = bias lemah
+input double WeakBiasATR      = 0.5;    // Jarak ke MA bias < ini (x ATR14) = bias lemah
 
 input group "=== MA visual ==="
 input bool       ShowMA  = true;    // Tampilkan MA cepat & lambat
@@ -824,7 +824,7 @@ string Context(bool isBuy, int kind, int t, const double &high[], const double &
    if(a > 0 && ma != EMPTY_VALUE && ma > 0)
    {
       double d = MathAbs(c - ma) / a;
-      s += StringFormat(" | MA200 %.1f ATR", d);
+      s += StringFormat(" | MA%d %.1f ATR", BiasLen, d);
       if(d < WeakBiasATR) { s += " (BIAS LEMAH)"; warn++; }
    }
 
