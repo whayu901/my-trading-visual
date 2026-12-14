@@ -14,6 +14,8 @@
 //|   - Label SBR / RBS                                              |
 //|   - MA cepat/lambat (visual saja, tidak mempengaruhi ◆)          |
 //|   - Order Block (LuxAlgo, CC BY-NC-SA 4.0): 3 OB terbaru per sisi|
+//|   - Label di dalam box OB: "Order Block Below" (bullish) /       |
+//|     "Order Block Upper" (bearish), bisa dimatikan (14 Des 2026)  |
 //|   - Alert MT5 untuk tiap ◆ (+ keterangan kalau di dalam OB)      |
 //|   - Konteks kualitas di alert (9 Des 2026): jarak ke MA200 dalam |
 //|     ATR, bias M15 searah/berlawanan, ruang ke level lawan (R).   |
@@ -30,7 +32,7 @@
 #property version     "1.00"
 #property description "SR Fast 7,2,1 versi MT5: box S/R + diamond + bias MA200 + Order Block"
 #property indicator_chart_window
-#property indicator_buffers 9
+#property indicator_buffers 14
 #property indicator_plots   5
 
 #property indicator_label1  "BUY diamond"
@@ -101,12 +103,23 @@ input bool   OBMitigationClose = false;           // Mitigasi pakai CLOSE (false
 input color  OBBullColor       = C'20,60,45';     // Bullish OB
 input color  OBBearColor       = C'80,25,35';     // Bearish OB
 input color  OBMidColor        = clrGray;         // Garis tengah OB
+input bool   OBShowLabel       = true;            // Tampilkan label "Order Block Below/Upper"
+input int    OBLabelFontSize   = 8;               // Ukuran font label OB
+input color  OBBullLabelColor  = C'110,200,150';  // Warna label Bullish OB (hijau muda)
+input color  OBBearLabelColor  = C'235,120,130';  // Warna label Bearish OB (merah muda)
 
 //--- Buffers
 double BuyBuf[], SellBuf[], MA200Buf[], FastBuf[], SlowBuf[], AtrBuf[], VolBuf[];
 // Buffer 7 & 8 (tersembunyi) untuk EA backtest: tepi zona tempat SL diletakkan,
 // diisi di bar yang sama dengan ◆. BUY = batas bawah zona, SELL = batas atas zona.
 double ZoneBuyBuf[], ZoneSellBuf[];
+// Buffer 9-13 (tersembunyi) untuk EA validasi: peristiwa MENTAH per bar (tanpa filter bias)
+// + level zona aktif. EvtBuf = bitmask:
+//   1 support hold | 2 resistance hold | 4 RBS (resistance jebol, label RBS)
+//   8 SBR (support jebol, label SBR) | 16 retest RBS | 32 retest SBR
+//   64 close > MA200 | 128 MA200 valid
+// Peristiwa di bar saat level baru menggantikan level lama (artefak crossover) TIDAK dicatat.
+double EvtBuf[], LvS[], LvS1[], LvR[], LvR1[];
 
 //--- Effective settings
 int    gL = 7, gVolLen = 2;
@@ -148,6 +161,11 @@ int OnInit()
    SetIndexBuffer(6, VolBuf,   INDICATOR_CALCULATIONS);
    SetIndexBuffer(7, ZoneBuyBuf,  INDICATOR_CALCULATIONS);
    SetIndexBuffer(8, ZoneSellBuf, INDICATOR_CALCULATIONS);
+   SetIndexBuffer(9,  EvtBuf, INDICATOR_CALCULATIONS);
+   SetIndexBuffer(10, LvS,    INDICATOR_CALCULATIONS);
+   SetIndexBuffer(11, LvS1,   INDICATOR_CALCULATIONS);
+   SetIndexBuffer(12, LvR,    INDICATOR_CALCULATIONS);
+   SetIndexBuffer(13, LvR1,   INDICATOR_CALCULATIONS);
 
    PlotIndexSetInteger(0, PLOT_ARROW, 117);        // Wingdings ◆
    PlotIndexSetInteger(1, PLOT_ARROW, 117);
@@ -269,6 +287,11 @@ int OnCalculate(const int rates_total,
       ArrayInitialize(VolBuf,   0.0);
       ArrayInitialize(ZoneBuyBuf,  EMPTY_VALUE);
       ArrayInitialize(ZoneSellBuf, EMPTY_VALUE);
+      ArrayInitialize(EvtBuf, 0.0);
+      ArrayInitialize(LvS,  EMPTY_VALUE);
+      ArrayInitialize(LvS1, EMPTY_VALUE);
+      ArrayInitialize(LvR,  EMPTY_VALUE);
+      ArrayInitialize(LvR1, EMPTY_VALUE);
    }
 
    // 1) MA (garis visual + MA200 TF chart). Aman dihitung sampai candle berjalan:
@@ -302,6 +325,11 @@ int OnCalculate(const int rates_total,
    SellBuf[rates_total - 1]     = EMPTY_VALUE;
    ZoneBuyBuf[rates_total - 1]  = EMPTY_VALUE;
    ZoneSellBuf[rates_total - 1] = EMPTY_VALUE;
+   EvtBuf[rates_total - 1] = 0.0;
+   LvS[rates_total - 1]  = EMPTY_VALUE;
+   LvS1[rates_total - 1] = EMPTY_VALUE;
+   LvR[rates_total - 1]  = EMPTY_VALUE;
+   LvR1[rates_total - 1] = EMPTY_VALUE;
 
    // 4) Box berjalan diperpanjang ke candle terbaru (+1 bar seperti Pine)
    datetime tRight = time[rates_total - 1] + PeriodSeconds(_Period);
@@ -468,6 +496,26 @@ void ProcessBar(int t, const datetime &time[], const double &open[], const doubl
       if(sigResHolds) SendAlert("SELL resistance hold", tf, px, Context(false, 3, t, high, low, close, inBear));
       if(brekoutRes)  SendAlert("Resistance jebol, tunggu retest", tf, px, "");
       if(brekoutSup)  SendAlert("Support jebol, tunggu retest", tf, px, "");
+   }
+
+   // --- peristiwa mentah untuk EA validasi (tanpa filter bias; artefak level baru dibuang)
+   {
+      bool sNewRaw = hasS && (!hasSp || S != Sp);
+      bool rNewRaw = hasR && (!hasRp || R != Rp);
+      int mask = 0;
+      if(supHolds && !sNewRaw)                                mask |= 1;
+      if(resHolds && !rNewRaw)                                mask |= 2;
+      if(brekoutRes && !resIsSupPrev && !rNewRaw)             mask |= 4;
+      if(brekoutSup && !supIsResPrev && !sNewRaw)             mask |= 8;
+      if(resIsSup && rbsCross && !brekoutRes && !rNewRaw)     mask |= 16;
+      if(supIsRes && sbrCross && !brekoutSup && !sNewRaw)     mask |= 32;
+      if(maOk && close[t] > ma)                               mask |= 64;
+      if(maOk)                                                mask |= 128;
+      EvtBuf[t] = mask;
+      LvS[t]  = hasS ? S  : EMPTY_VALUE;
+      LvS1[t] = hasS ? S1 : EMPTY_VALUE;
+      LvR[t]  = hasR ? R  : EMPTY_VALUE;
+      LvR1[t] = hasR ? R1 : EMPTY_VALUE;
    }
 
    Sp = S; S1p = S1; Rp = R; R1p = R1;
@@ -663,11 +711,13 @@ void DrawOrderBlocks(datetime tNow)
    if(!OBEnable)
       return;
    datetime tEnd = tNow + PeriodSeconds(PERIOD_D1);
-   DrawOBSide(obBull, OBBullShow, "OB_U", OBBullColor, tEnd);
-   DrawOBSide(obBear, OBBearShow, "OB_D", OBBearColor, tEnd);
+   // Bullish OB = di bawah harga (area buy), Bearish OB = di atas harga (area sell)
+   DrawOBSide(obBull, OBBullShow, "OB_U", OBBullColor, tEnd, "Order Block Below", OBBullLabelColor, tNow);
+   DrawOBSide(obBear, OBBearShow, "OB_D", OBBearColor, tEnd, "Order Block Upper", OBBearLabelColor, tNow);
 }
 
-void DrawOBSide(const OBZ &arr[], int show, string tag, color clr, datetime tEnd)
+void DrawOBSide(const OBZ &arr[], int show, string tag, color clr, datetime tEnd,
+                string lblText, color lblClr, datetime tNow)
 {
    int n = ArraySize(arr);
    for(int k = 0; k < show && n - 1 - k >= 0; k++)
@@ -690,6 +740,24 @@ void DrawOBSide(const OBZ &arr[], int show, string tag, color clr, datetime tEnd
       ObjectSetInteger(0, ln, OBJPROP_BACK,       true);
       ObjectSetInteger(0, ln, OBJPROP_SELECTABLE, false);
       ObjectSetInteger(0, ln, OBJPROP_HIDDEN,     true);
+
+      // Label teks di dalam box (OBJ_RECTANGLE tidak bisa menampilkan teks).
+      // Pojok kanan-bawah teks ditaruh di (candle terbaru, garis tengah) -> teks rata kanan
+      // dekat candle terbaru, duduk tepat di atas garis tengah (tidak menimpa garisnya).
+      // Nama diawali nm, jadi ikut terhapus oleh ObjectsDeleteAll(PFX + "OB_").
+      if(OBShowLabel)
+      {
+         string tx = nm + "_t";
+         ObjectCreate(0, tx, OBJ_TEXT, 0, tNow, arr[i].avg);
+         ObjectSetString(0,  tx, OBJPROP_TEXT,       lblText);
+         ObjectSetString(0,  tx, OBJPROP_FONT,       "Arial");
+         ObjectSetInteger(0, tx, OBJPROP_FONTSIZE,   OBLabelFontSize);
+         ObjectSetInteger(0, tx, OBJPROP_COLOR,      lblClr);
+         ObjectSetInteger(0, tx, OBJPROP_ANCHOR,     ANCHOR_RIGHT_LOWER);
+         ObjectSetInteger(0, tx, OBJPROP_BACK,       false);
+         ObjectSetInteger(0, tx, OBJPROP_SELECTABLE, false);
+         ObjectSetInteger(0, tx, OBJPROP_HIDDEN,     true);
+      }
    }
 }
 

@@ -747,6 +747,7 @@ if liqBtm
 //   • Bullish OB (hijau) = zona hl2 → low candle itu. Area BELI. Garis abu = titik tengah (50%).
 //   • Bearish OB (merah) = zona high → hl2 candle itu. Area JUAL.
 //   • OB "mitigated" (disentuh tembus) → otomatis HILANG dari chart. Yang tampil = OB yang masih segar.
+//   • Label di dalam box: "Order Block Below" = OB bullish (area BELI), "Order Block Upper" = OB bearish (area JUAL).
 //
 // ⚠️ MURNI TAMBAHAN. Blok ini TIDAK menyentuh pivot, box S/R, ◆, zona flip, MA200, atau alert lama.
 // Matikan "Enable Order Blocks" → chart & sinyal identik dengan versi sebelumnya.
@@ -782,8 +783,13 @@ color  obBearAvgCss = input.color(color.new(#9598a1, 37), "", inline = "obbear",
 string obLineStyle  = input.string("⎯⎯⎯", "Average Line Style", options = ["⎯⎯⎯", "----", "····"], group = grpOb)
 int    obLineWidth  = input.int(1, "Average Line Width", minval = 1, group = grpOb)
 string obMitigation = input.string("Wick", "Mitigation Methods", options = ["Wick", "Close"], group = grpOb, tooltip = "Kapan OB dianggap habis (dihapus):\n• Wick = ekor candle menembus ujung OB (lebih ketat, OB cepat hilang).\n• Close = harga CLOSE menembus ujung OB (lebih longgar, tahan stop hunt/sweep).\n\nUntuk XAU yang sering sweep, 'Close' biasanya lebih masuk akal.")
+bool   obShowText   = input.bool(true, "Show OB Label", inline = "obtext", group = grpOb, tooltip = "Tampilkan tulisan di dalam box OB:\n• 'Order Block Below' = OB bullish (hijau, di bawah harga) → area BELI.\n• 'Order Block Upper' = OB bearish (merah, di atas harga) → area JUAL.\n\nTulisan muncul di sisi kanan box (dekat candle terakhir). Murni tampilan, tidak mempengaruhi deteksi, ◆, maupun alert.")
+string obTextSize   = input.string("Small", "", options = ["Tiny", "Small", "Normal"], inline = "obtext", group = grpOb)
 
 int OB_MAX_KEEP = 100
+
+// Ukuran tulisan label OB (dihitung di scope global, murni tampilan)
+string obLblSize = obTextSize == "Tiny" ? size.tiny : obTextSize == "Normal" ? size.normal : size.small
 
 ob_get_line_style(style) =>
     switch style
@@ -857,7 +863,9 @@ bool obMitigatedBull = ob_remove_mitigated(obBullTop, obBullBtm, obBullAvg, obBu
 bool obMitigatedBear = ob_remove_mitigated(obBearTop, obBearBtm, obBearAvg, obBearLeft, obTargetBear, false)
 
 // ----- Gambar N OB terbaru (dibuat ulang tiap update bar terakhir) -----
-ob_draw(tops, btms, avgs, lefts, nShow, bgCss, borderCss, lvlCss) =>
+// x2 box = `time` (bar sekarang), bukan x: tulisan box di-layout di dalam rentang x1..x2,
+// box lebar 0 bisa membuat label tak tampil. extend.right tetap aktif → tampilan box sama.
+ob_draw(tops, btms, avgs, lefts, nShow, bgCss, borderCss, lvlCss, lblTxt) =>
     var box[]  bxs = array.new_box()
     var line[] lns = array.new_line()
     if barstate.islast
@@ -871,11 +879,16 @@ ob_draw(tops, btms, avgs, lefts, nShow, bgCss, borderCss, lvlCss) =>
         if cnt > 0
             for i = 0 to cnt - 1
                 int x = array.get(lefts, i)
-                array.push(bxs, box.new(x, array.get(tops, i), x, array.get(btms, i)
+                array.push(bxs, box.new(x, array.get(tops, i), time, array.get(btms, i)
                   , xloc = xloc.bar_time
                   , extend = extend.right
                   , bgcolor = bgCss
-                  , border_color = color.new(borderCss, 70)))
+                  , border_color = color.new(borderCss, 70)
+                  , text = obShowText ? lblTxt : ""
+                  , text_color = color.new(borderCss, 25)
+                  , text_size = obLblSize
+                  , text_halign = text.align_right
+                  , text_valign = text.align_center))
                 array.push(lns, line.new(x, array.get(avgs, i), x + 1, array.get(avgs, i)
                   , xloc = xloc.bar_time
                   , extend = extend.right
@@ -883,8 +896,8 @@ ob_draw(tops, btms, avgs, lefts, nShow, bgCss, borderCss, lvlCss) =>
                   , style = ob_get_line_style(obLineStyle)
                   , width = obLineWidth))
 
-ob_draw(obBullTop, obBullBtm, obBullAvg, obBullLeft, obBullShow, obBullBg, obBullCss, obBullAvgCss)
-ob_draw(obBearTop, obBearBtm, obBearAvg, obBearLeft, obBearShow, obBearBg, obBearCss, obBearAvgCss)
+ob_draw(obBullTop, obBullBtm, obBullAvg, obBullLeft, obBullShow, obBullBg, obBullCss, obBullAvgCss, "Order Block Below")
+ob_draw(obBearTop, obBearBtm, obBearAvg, obBearLeft, obBearShow, obBearBg, obBearCss, obBearAvgCss, "Order Block Upper")
 
 // Penanda candle OB terbentuk (tersembunyi; lihat di Data Window / bisa diaktifkan di Style)
 plot(obEnable and obBullFormed ? low[obLength]  : na, "Bull OB", obBullCss, 2, plot.style_linebr, offset = -obLength, display = display.none)
