@@ -15,12 +15,12 @@ dengan menggabungkan analisa **SnR (Support & Resistance)** + **SVP (Session Vol
 |------|-----|-------|
 | `supportAndResistance.pine` | S/R box dari pivot + volume delta, diamond ◆ (hold/retest), zona flip SBR/RBS, alert buy/sell. Auto-adjust per TF. | Pine v5 |
 | `svp.pine` | Session Volume Profile: **POC / VAH / VAL** per sesi, HTF candle, Max Volume Price, tabel ATR. Murni visual (belum ada alert). | Pine v6 |
-| `supplyAndDemand.pine` | Zona supply & demand. | Pine |
-| `godSignalJeedun.pine` | Signal script. | Pine |
-| `SupportResistance.mq5` | Versi MT5 dari S/R. | MQL5 |
-| `strategy-rules.md` | Rule validasi BUY (EMA200, RSI, sesi London/NY). | doc |
-| `trading-journal-app/` | App jurnal trading. | — |
-| `backtest_results/`, `replay-backtesting/`, `automated_backtest*.{js,py}` | Tooling backtest. | — |
+| `SRFast_SND.mq5` | Versi MT5 dari `supportAndResistance.pine`. | MQL5 |
+| `SVP_SND.mq5` | Versi MT5 ringkas dari `svp.pine`, ada alert level sesi sebelumnya. | MQL5 |
+| `SRFast_Backtest_EA.mq5`, `SRFast_Validasi_EA.mq5` | EA uji sinyal SnR di Strategy Tester (memanggil `SRFast_SND`). | MQL5 |
+| `jurnal_setup.py` | Pembuat jurnal Excel (Trades, Harian, Ringkasan) + analisa R. | Python |
+| `journal.py`, `trading-journal-MASTER.xlsx` | Jurnal lama dari export MT5. | Python / Excel |
+| `backtest_playbook.py`, `analisa_indikator.py`, `snrSvpBacktest.pine`, `data/`, `backtest_results/` | Tooling + data backtest SnR/SVP. | — |
 
 ---
 

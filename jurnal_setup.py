@@ -11,7 +11,8 @@ dijawab dengan data: setup mana yang benar-benar menghasilkan, dalam satuan R.
   venv/bin/python jurnal_setup.py analisa   -> ringkasan per kelompok + CI95 E[R]
 
 Isi di Excel/Numbers: kolom Tanggal s/d Catatan. Kolom No, R rencana, R hasil,
-dan sheet Ringkasan terisi sendiri (rumus). Kosongkan baris yang belum dipakai.
+sheet Harian (profit per hari vs target $) dan sheet Ringkasan terisi sendiri
+(rumus). Kosongkan baris yang belum dipakai.
 
 R hasil dihitung dari harga Entry, SL, Exit:
   BUY  : (Exit - Entry) / (Entry - SL)
@@ -23,16 +24,20 @@ import sys
 
 import numpy as np
 from openpyxl import Workbook, load_workbook
-from openpyxl.formatting.rule import CellIsRule
+from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.worksheet.datavalidation import DataValidation
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(BASE, "jurnal-setup-ob-vp.xlsx")
-FIRST, LAST = 3, 502  # kapasitas 500 trade
+FIRST, LAST = 3, 2002   # kapasitas 2000 trade
+HFIRST, HLAST = 3, 502  # kapasitas 500 hari trading
+TARGET_HARIAN = 150     # nilai awal, bisa diubah di sheet Harian
+BATAS_RUGI = 150        # nilai awal, bisa diubah di sheet Harian
 
 P = "📋 Panduan"
 T = "📒 Trades"
+H = "📅 Harian"
 RS = "📊 Ringkasan"
 qT = f"'{T}'"
 
@@ -83,12 +88,20 @@ INK = "1F2937"
 GREY = "F3F4F6"
 WIN = "D1FAE5"
 LOSS = "FEE2E2"
+INPUT = "FEF3C7"
 _t = Side(style="thin", color="D1D5DB")
 BOX = Border(left=_t, right=_t, top=_t, bottom=_t)
 
 
 def fill(c):
     return PatternFill("solid", fgColor=c)
+
+
+def warnai_untung_rugi(ws, col, r1, r2):
+    """Hijau kalau > 0, merah kalau < 0. ISNUMBER wajib: di Excel teks "" dianggap > 0."""
+    rng, c = f"{col}{r1}:{col}{r2}", f"{col}{r1}"
+    ws.conditional_formatting.add(rng, FormulaRule(formula=[f"AND(ISNUMBER({c}),{c}>0)"], fill=fill(WIN)))
+    ws.conditional_formatting.add(rng, FormulaRule(formula=[f"AND(ISNUMBER({c}),{c}<0)"], fill=fill(LOSS)))
 
 
 def hdr(ws, cell, text):
@@ -116,17 +129,25 @@ def bikin_panduan(wb):
         ("4. SL: di luar sisi jauh OB (OB paling luar kalau bertumpuk) + buffer kecil.", False),
         ("5. TP: level VP berikutnya (mis. VAL -> POC). Kalau < 1,5R, skip.", False),
         ("6. Tidak bereaksi dalam 5 candle M1 -> keluar (Time exit). SL tidak digeser menjauh.", False),
-        ("7. Batas rugi per malam (mis. 3x SL) -> berhenti.", False),
+        ("7. Batas rugi per malam (mis. 3x SL) -> berhenti. Tulis angkanya di sheet Harian.", False),
         ("", False),
         ("CARA ISI", True),
         ("• Satu baris = satu trade. Pilih dari dropdown untuk Pair, Arah, Setup, Bias M15, Level VP, "
          "Pemicu, Keluar karena, Ikut aturan.", False),
         ("• Setup A = pullback ke OB SEARAH bias. Setup B = counter, dari luar Value Area balik ke dalam VA.", False),
         ("• Entry/SL/Exit pakai harga dari riwayat MT5. R rencana & R hasil terhitung otomatis.", False),
+        ("• Tanggal = tanggal MALAM MULAI trading. Trade lewat tengah malam tetap pakai tanggal itu, "
+         "supaya satu malam tidak terpecah jadi dua hari.", False),
+        ("• Profit $ diisi angka bersih dari MT5 (profit + komisi + swap). Rugi ditulis minus.", False),
         ("• Isi juga trade yang TIDAK ikut aturan (impulsif) — justru itu yang paling penting dibandingkan.", False),
         ("", False),
         ("CARA BACA", True),
         ("• Ukur dalam R, bukan dolar: +1R = untung sebesar risiko, -1R = kena SL penuh.", False),
+        (f"• Sheet Harian: profit per hari dibanding target (awal ${TARGET_HARIAN}), rekap bulanan, "
+         "dan penurunan dari puncak. Ubah target & batas rugi di sel kuning.", False),
+        ("• 'Rata-rata tanpa hari terbaik' jauh di bawah rata-rata biasa = hasilnya ditopang satu hari "
+         "besar, belum konsisten.", False),
+        ("• Target harian itu alat ukur, bukan alasan memaksa entry. Tidak ada setup = tidak trading.", False),
         ("• Sheet Ringkasan: jumlah trade, winrate, rata-rata R per kelompok.", False),
         ("• Jangan simpulkan apa pun sebelum satu kelompok punya minimal 30 trade.", False),
         ("• Untuk kepastian statistik jalankan:  venv/bin/python jurnal_setup.py analisa", False),
@@ -152,6 +173,12 @@ def bikin_trades(wb):
             dv.errorTitle = judul
             ws.add_data_validation(dv)
             dv.add(f"{col}{FIRST}:{col}{LAST}")
+    # Tanggal harus tanggal asli (bukan teks), kalau tidak sheet Harian tidak bisa menghitung.
+    dt = DataValidation(type="date", operator="greaterThan", formula1="43831", allow_blank=True)
+    dt.error = "Isi tanggal yang benar, mis. 2026-12-16"
+    dt.errorTitle = "Tanggal"
+    ws.add_data_validation(dt)
+    dt.add(f"B{FIRST}:B{LAST}")
     ws.row_dimensions[2].height = 30
     ws.freeze_panes = f"C{FIRST}"
 
@@ -169,9 +196,115 @@ def bikin_trades(wb):
         ws[f"Q{r}"].number_format = "0.00"
         ws[f"O{r}"].number_format = "#,##0.00"
 
-    rng = f"Q{FIRST}:Q{LAST}"
-    ws.conditional_formatting.add(rng, CellIsRule(operator="greaterThan", formula=["0"], fill=fill(WIN)))
-    ws.conditional_formatting.add(rng, CellIsRule(operator="lessThan", formula=["0"], fill=fill(LOSS)))
+    warnai_untung_rugi(ws, "O", FIRST, LAST)
+    warnai_untung_rugi(ws, "Q", FIRST, LAST)
+
+
+def bikin_harian(wb):
+    ws = wb.create_sheet(H)
+    ws["A1"].value = "📅 Harian — terisi sendiri dari sheet Trades. Yang diisi manual hanya sel kuning."
+    ws["A1"].font = Font(bold=True, size=13, color=INK)
+
+    def tr(c):
+        return f"{qT}!${c}${FIRST}:${c}${LAST}"
+
+    def hr(c):
+        return f"${c}${HFIRST}:${c}${HLAST}"
+
+    num = '">-1E+30"'
+    target, batas = "$M$3", "$M$4"
+
+    # --- tabel per hari (A:J)
+    judul = [("A", "Tanggal", 12), ("B", "Trade", 7), ("C", "Menang", 8), ("D", "Winrate", 9),
+             ("E", "Total R", 9), ("F", "Profit $", 11), ("G", "Langgar aturan", 10),
+             ("H", "Status", 14), ("I", "Kumulatif $", 12), ("J", "Turun dari puncak $", 13)]
+    for col, j, w in judul:
+        hdr(ws, f"{col}2", j)
+        ws.column_dimensions[col].width = w
+    ws.row_dimensions[2].height = 30
+
+    for r in range(HFIRST, HLAST + 1):
+        if r == HFIRST:
+            ws[f"A{r}"] = f'=IF(COUNT({tr("B")})=0,"",MIN({tr("B")}))'
+        else:  # tanggal berikutnya yang lebih besar dari baris di atasnya
+            a = f"A{r - 1}"
+            ws[f"A{r}"] = (f'=IF({a}="","",IF(COUNTIF({tr("B")},">"&{a})=0,"",'
+                           f'SMALL({tr("B")},COUNTIF({tr("B")},"<="&{a})+1)))')
+        hari = f'{tr("B")},$A{r}'
+        isi = f'COUNTIFS({hari},{tr("O")},{num})'  # trade yang Profit $-nya sudah diisi
+        rumus = {
+            "B": f"COUNTIFS({hari})",
+            "C": f'COUNTIFS({hari},{tr("O")},">0")',
+            "D": f'IF({isi}=0,"",C{r}/{isi})',
+            "E": f'SUMIFS({tr("Q")},{hari})',
+            "F": f'SUMIFS({tr("O")},{hari})',
+            "G": f'COUNTIFS({hari},{tr("S")},"Tidak")',
+            "H": (f'IF({isi}<B{r},"Lengkapi $",IF(F{r}>={target},"Kena target",'
+                  f'IF(F{r}<=-{batas},"Batas rugi",IF(F{r}>0,"Hijau",IF(F{r}<0,"Merah","Impas")))))'),
+            "I": f"SUM(F${HFIRST}:F{r})",
+            "J": f"I{r}-MAX(0,I${HFIRST}:I{r})",
+        }
+        for col, f in rumus.items():
+            ws[f"{col}{r}"] = f'=IF($A{r}="","",{f})'
+        ws[f"A{r}"].number_format = "yyyy-mm-dd"
+        ws[f"D{r}"].number_format = "0.0%"
+        ws[f"E{r}"].number_format = "0.00"
+        for col in "FIJ":
+            ws[f"{col}{r}"].number_format = "#,##0.00"
+    warnai_untung_rugi(ws, "F", HFIRST, HLAST)
+
+    # --- target + statistik (L:M)
+    for col, w in (("K", 3), ("L", 30), ("M", 12), ("N", 12), ("O", 12), ("P", 12), ("Q", 14)):
+        ws.column_dimensions[col].width = w
+    hdr(ws, "L2", "Target & statistik")
+    hdr(ws, "M2", "Nilai")
+    for r, label, nilai in ((3, "Target $ per hari", TARGET_HARIAN), (4, "Batas rugi $ per hari", BATAS_RUGI)):
+        ws[f"L{r}"] = label
+        ws[f"M{r}"] = nilai
+        ws[f"M{r}"].fill = fill(INPUT)
+        ws[f"M{r}"].number_format = "#,##0.00"
+    uang, persen = "#,##0.00", "0.0%"
+    statistik = [
+        ("Hari trading", f'=COUNT({hr("A")})', "0"),
+        ("Total profit $", f'=SUM({hr("F")})', uang),
+        ("Rata-rata $ per hari", '=IF(M6=0,"",M7/M6)', uang),
+        ("Hari hijau", f'=IF(M6=0,"",COUNTIF({hr("F")},">0")/M6)', persen),
+        ("Hari kena target", f'=IF(M6=0,"",COUNTIF({hr("F")},">="&{target})/M6)', persen),
+        ("Hari terbaik $", f'=IF(M6=0,"",MAX({hr("F")}))', uang),
+        ("Hari terburuk $", f'=IF(M6=0,"",MIN({hr("F")}))', uang),
+        ("Rata-rata tanpa hari terbaik $", '=IF(M6<2,"",(M7-M11)/(M6-1))', uang),
+        ("Turun terdalam dari puncak $", f'=IF(M6=0,"",MIN({hr("J")}))', uang),
+    ]
+    for r, (label, f, fmt) in enumerate(statistik, start=6):  # M6..M14, dipakai rumus di atas
+        ws[f"L{r}"] = label
+        ws[f"M{r}"] = f
+        ws[f"M{r}"].number_format = fmt
+
+    # --- rekap bulanan (L:Q), 24 bulan
+    for col, j in zip("LMNOPQ", ("Bulan", "Hari trading", "Hari hijau", "Kena target", "Total $", "Rata-rata $/hari")):
+        hdr(ws, f"{col}17", j)
+    for r in range(18, 42):
+        if r == 18:
+            ws[f"L{r}"] = f'=IF(M6=0,"",DATE(YEAR(MIN({hr("A")})),MONTH(MIN({hr("A")})),1))'
+        else:
+            a = f"L{r - 1}"
+            ws[f"L{r}"] = f'=IF({a}="","",IF(EDATE({a},1)>MAX({hr("A")}),"",EDATE({a},1)))'
+        bulan = f'{hr("A")},">="&$L{r},{hr("A")},"<"&EDATE($L{r},1)'
+        rumus = {
+            "M": f"COUNTIFS({bulan})",
+            "N": f'COUNTIFS({bulan},{hr("F")},">0")',
+            "O": f'COUNTIFS({bulan},{hr("F")},">="&{target})',
+            "P": f'SUMIFS({hr("F")},{bulan})',
+            "Q": f'IF(M{r}=0,"",P{r}/M{r})',
+        }
+        for col, f in rumus.items():
+            ws[f"{col}{r}"] = f'=IF($L{r}="","",{f})'
+        ws[f"L{r}"].number_format = "mmm yyyy"
+        ws[f"L{r}"].alignment = Alignment(horizontal="left")
+        ws[f"P{r}"].number_format = uang
+        ws[f"Q{r}"].number_format = uang
+    warnai_untung_rugi(ws, "P", 18, 41)
+    ws.freeze_panes = f"B{HFIRST}"
 
 
 def bikin_ringkasan(wb):
@@ -215,6 +348,7 @@ def build():
     wb = Workbook()
     bikin_panduan(wb)
     bikin_trades(wb)
+    bikin_harian(wb)
     bikin_ringkasan(wb)
     wb.save(OUT)
     print(f"OK: {OUT}")
